@@ -153,7 +153,7 @@ await page.evaluate(() => { const s = window.__store; s.getState().g.reveals = [
 await tab('Shop');
 await click('Vaults', '.web-tabs button');
 await wait(300);
-await page.evaluate(() => document.querySelector('.vault.v-starter button')?.click());
+await page.evaluate(() => document.querySelector('.vault.v-starter .btn.gold')?.click());
 await wait(300);
 await page.click('.vault-box', { force: true });
 await wait(400);
