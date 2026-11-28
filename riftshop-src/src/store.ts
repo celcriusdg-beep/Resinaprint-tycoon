@@ -78,13 +78,27 @@ function load(): { g: GameState; away: number } {
     return { g: newGame(), away: 0 };
   }
   if (!raw) return { g: newGame(), away: 0 };
+  // Whatever is stored now is what this copy loaded: only a save written later counts as "newer elsewhere".
+  lastSavedAt = Number(raw.match(/"savedAt":(\d+)/)?.[1] ?? 0);
+  /** Replace a save we can't use with a fresh game, written straight away (it's already in Backups). */
+  const fresh = () => {
+    const g = newGame();
+    g.savedAt = Date.now();
+    try {
+      localStorage.setItem(KEY, JSON.stringify(g));
+      lastSavedAt = g.savedAt;
+    } catch {
+      /* storage full: the next save tries again */
+    }
+    return g;
+  };
   try {
     const parsed = JSON.parse(raw);
     if (!(parsed.version <= SAVE_VERSION)) throw new Error('save from a newer version');
     if (parsed.version < 10) {
       // The card-shop version: the game is now about trading, so it starts fresh. The old save stays in Backups.
       addBackup(raw, 'Card shop save (old version)');
-      const g = newGame();
+      const g = fresh();
       g.notices.push({ icon: '🔄', title: 'Welcome to Rift Trader', text: 'The game changed from running a shop to trading on your own, so you start fresh. Your old shop save is kept under Backups at the bottom of the page.' });
       return { g, away: 0 };
     }
@@ -99,8 +113,8 @@ function load(): { g: GameState; away: number } {
     // Never throw a save away: keep it in the backups and tell the player.
     addBackup(raw, 'Could not load');
     console.error('Save failed to load', e);
-    loadProblem = 'Your save could not be loaded, so a new shop was started. The old save is kept under Backups (bottom of the page).';
-    return { g: newGame(), away: 0 };
+    loadProblem = 'Your save could not be loaded, so a new game was started. The old save is kept under Backups (bottom of the page).';
+    return { g: fresh(), away: 0 };
   }
 }
 
