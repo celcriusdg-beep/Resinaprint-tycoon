@@ -704,3 +704,16 @@ body.sheet-open .content { overflow: hidden; }
 .price-steps .minus { color: #ff9aa6; }
 .price-steps .plus { color: var(--good); }
 .price-steps .mkt { background: rgba(155, 109, 255, 0.18); font-size: 11.5px; }
+
+/* Vault prize lists */
+.vaults { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.vault { gap: 6px !important; }
+.vault-top { line-height: 1.3; }
+.vault.v-alt { border-color: rgba(120, 200, 255, 0.45); }
+.vault.v-sealed { border-color: rgba(79, 209, 139, 0.45); }
+.vault.v-slab { border-color: rgba(200, 16, 46, 0.5); }
+.vault.v-signature { border-color: rgba(242, 193, 78, 0.8); background: linear-gradient(180deg, rgba(242, 193, 78, 0.24), transparent); }
+.prize-band { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.prize-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.prize-val { display: flex; flex-direction: column; align-items: flex-end; }
+.chase-banner { background: linear-gradient(90deg, #f7e08a, #c89a2c); color: #2a1a00; font-weight: 900; padding: 4px 10px; border-radius: 8px; font-size: 12.5px; }

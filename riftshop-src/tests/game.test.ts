@@ -4,7 +4,8 @@ import { openPack } from '../src/game/packs';
 import { mulberry32, setRandom } from '../src/game/rng';
 import { SAVE_VERSION, addCard, advance, endOfDay, netWorth, newGame, openSealed, sendToGrading } from '../src/game/sim';
 import { rollGrade, slabMult } from '../src/game/grading';
-import { openVault, packBattle, startRaffle, vsMarket } from '../src/game/extras';
+import { packBattle, startRaffle, vsMarket } from '../src/game/extras';
+import { VAULTS, VAULT_RTP, openVault, vaultTable } from '../src/game/vaults';
 import { EVENTS, preorder } from '../src/game/events';
 import { rawValue, sealedValue } from '../src/game/economy';
 import { SELLERS, addToCart, cartTotal, checkout, sealedOffers, singleOffers, wholesale } from '../src/game/market';
@@ -77,26 +78,53 @@ describe('grading', () => {
 });
 
 describe('vaults and pack battles', () => {
-  it('mystery vaults pay back ~85% on average, never under 10%, sometimes 4×+', () => {
+  it('every vault has a prize list that pays back ~88%, never under 10% of the price', () => {
+    const g = newGame();
+    for (const v of VAULTS) {
+      const t = vaultTable(g, v);
+      const total = t.prizes.reduce((n, p) => n + p.chance, 0);
+      console.log(v.name, 'prizes', t.prizes.length, 'rtp', t.rtp.toFixed(3), 'top', t.prizes[0].value.toFixed(0), 'odds 1 in', Math.round(1 / t.prizes[0].chance));
+      expect(total).toBeCloseTo(1, 6);
+      expect(t.rtp).toBeGreaterThan(VAULT_RTP - 0.02);
+      expect(t.rtp).toBeLessThan(VAULT_RTP + 0.02);
+      for (const p of t.prizes) expect(p.value).toBeGreaterThanOrEqual(v.price * 0.1 - 1e-9);
+      expect(t.prizes.some((p) => p.value >= v.price)).toBe(true);
+    }
+  });
+
+  it('a chase prize is worth its full value: a Black Label from the $1,000 vault', () => {
+    const g = newGame();
+    g.cash = 2_000;
+    const grail = VAULTS.find((v) => v.id === 'grail')!;
+    const top = vaultTable(g, grail).prizes[0];
+    expect(top.band).toBe('chase');
+    expect(top.item.kind === 'single' && top.item.s.slab?.black).toBe(true);
+    expect(top.value).toBeGreaterThan(30_000);
+    setRandom(() => 0); // the very first prize on the list
+    const r = openVault(g, 'grail');
+    if (typeof r === 'string') throw new Error(r);
+    expect(r.value).toBeCloseTo(top.value, 2);
+    expect(r.item.kind === 'single' && r.item.s.slab?.black).toBe(true);
+    expect(g.slabs).toHaveLength(1);
+    expect(g.cash).toBe(1_000);
+    expect(netWorth(g).slabs).toBeCloseTo(top.value, 2);
+    expect(openVault(g, 'signature')).toMatch(/cash/i);
+  });
+
+  it('opening many vaults averages out near the published payback', () => {
     setRandom(mulberry32(77));
     const g = newGame();
     g.cash = 1e9;
-    const ratios: number[] = [];
-    let blacks = 0;
-    for (let i = 0; i < 1500; i++) {
-      const r = openVault(g, 'grail');
+    let paid = 0, got = 0;
+    for (let i = 0; i < 4000; i++) {
+      const r = openVault(g, 'starter');
       if (typeof r === 'string') throw new Error(r);
-      ratios.push(r.value / 1000);
-      if (r.item.slab?.black) blacks++;
+      paid += 50;
+      got += r.value;
     }
-    const avg = ratios.reduce((a, b) => a + b, 0) / ratios.length;
-    console.log('grail vault avg return', avg.toFixed(2), 'min', Math.min(...ratios).toFixed(2), 'max', Math.max(...ratios).toFixed(1), 'black labels', blacks);
-    expect(avg).toBeGreaterThan(0.7);
-    expect(avg).toBeLessThan(1);
-    expect(Math.min(...ratios)).toBeGreaterThan(0.08);
-    expect(ratios.filter((x) => x >= 4).length).toBeGreaterThan(10);
-    expect(blacks).toBeGreaterThan(0);
-    expect(openVault(newGame(), 'grail')).toMatch(/cash/i);
+    console.log('starter vault: paid', paid, 'got', got.toFixed(0), 'ratio', (got / paid).toFixed(3));
+    expect(got / paid).toBeGreaterThan(0.6);
+    expect(got / paid).toBeLessThan(1.2);
   });
 
   it('pack battles: the winner takes every card', () => {

@@ -1,13 +1,12 @@
-import { CARDS, CARD_BY_ID, SETS, type SetId } from '../data/cards';
+import { SETS, type SetId } from '../data/cards';
 import { fmt, rawValue, sealedValue, singleValue } from './economy';
-import { slabTitle } from './grading';
 import { openPack, type Pull } from './packs';
 import { addFollowers } from './reputation';
-import { between, pick, random, weighted } from './rng';
-import type { GameState, SealedKind, Single, Slab } from './types';
-import { addCard, earn, giveSingle, log, notify, openSealed, sealedCount, sealedName, singleName, spend, takeSingle } from './sim';
+import { pick, random, weighted } from './rng';
+import type { GameState, SealedKind, Single } from './types';
+import { addCard, earn, giveSingle, log, notify, openSealed, sealedCount, sealedName, singleName, takeSingle } from './sim';
 
-// Raffles and giveaways for your followers, pack battles, mystery vaults.
+// Raffles and giveaways for your followers, pack battles. (Mystery vaults are in vaults.ts.)
 
 const NAMES = ['Alex', 'Sam', 'Jordan', 'Riley', 'Casey', 'Morgan', 'Jamie', 'Taylor', 'Quinn', 'Avery', 'Rowan', 'Kai', 'Noah', 'Mia', 'Leo', 'Zoe', 'Eli', 'Ivy'];
 
@@ -155,83 +154,4 @@ export function packBattle(g: GameState, set: SetId, packs: number): Battle | st
   addFollowers(g, 1 + packs * random() * 2);
   log(g, won ? 'hit' : 'info', `⚔️ Pack battle vs ${rival} (${packs} ${SETS[set].name} packs): ${fmt(myTotal)} vs ${fmt(theirTotal)} — ${won === null ? 'a tie, everyone keeps their cards' : won ? 'you won all the cards!' : `${rival} took all the cards.`}`);
   return { set, packs, rival, mine, theirs, myTotal, theirTotal, won };
-}
-
-// ── Mystery vaults ──────────────────────────────────────────────────────
-
-export interface VaultDef {
-  id: 'starter' | 'collector' | 'grail';
-  name: string;
-  icon: string;
-  price: number;
-}
-
-export const VAULTS: VaultDef[] = [
-  { id: 'starter', name: 'Starter Vault', icon: '🎁', price: 50 },
-  { id: 'collector', name: 'Collector Vault', icon: '💼', price: 250 },
-  { id: 'grail', name: 'Grail Vault', icon: '👑', price: 1_000 },
-];
-
-/** Hit, as a multiple of the vault price. Pays back about 86% on average: most boxes lose a little, a few win big. */
-const VAULT_ODDS: [[number, number], number][] = [
-  [[0.1, 0.25], 38], [[0.25, 0.6], 25], [[0.6, 1], 15], [[1, 2], 13], [[2, 4], 6], [[4, 7], 2.3], [[7, 12], 0.7],
-];
-
-export const VAULT_TABLE = VAULT_ODDS.map(([[lo, hi], w]) => ({ lo, hi, chance: w / VAULT_ODDS.reduce((n, x) => n + x[1], 0) }));
-
-const SLAB_KINDS: { slab: Omit<Slab, 'cert'> | null; label: string }[] = [
-  { slab: null, label: 'raw' },
-  { slab: { company: 'PSA', grade: 9 }, label: 'PSA 9' },
-  { slab: { company: 'PSA', grade: 10 }, label: 'PSA 10' },
-  { slab: { company: 'BGS', grade: 9.5, sub: { centering: 9.5, corners: 9.5, edges: 9.5, surface: 9.5 } }, label: 'BGS 9.5' },
-  { slab: { company: 'BGS', grade: 10, sub: { centering: 10, corners: 10, edges: 9.5, surface: 10 } }, label: 'BGS 10' },
-  { slab: { company: 'BGS', grade: 10, black: true, sub: { centering: 10, corners: 10, edges: 10, surface: 10 } }, label: 'Black Label' },
-];
-
-/** Every card and slab a vault could hold, with today's value. */
-function vaultPool(g: GameState): { s: Single; v: number; black: boolean }[] {
-  const out: { s: Single; v: number; black: boolean }[] = [];
-  for (const c of CARDS) {
-    if (c.price < 1) continue;
-    const foil = c.kind !== 'std';
-    for (const k of SLAB_KINDS) {
-      if (k.slab && c.price < 3) continue;
-      const s: Single = { uid: 0, cardId: c.id, foil, slab: k.slab ? { ...k.slab, cert: 0 } as Slab : undefined };
-      out.push({ s, v: singleValue(g, s), black: !!k.slab?.black });
-    }
-  }
-  return out;
-}
-
-export interface VaultResult {
-  vault: VaultDef;
-  item: Single;
-  value: number;
-}
-
-/** Buy and open a mystery vault: one card or slab, at least 10% of the price, rarely up to 12×. */
-export function openVault(g: GameState, id: VaultDef['id']): VaultResult | string {
-  const vault = VAULTS.find((v) => v.id === id)!;
-  if (g.cash < vault.price) return 'Not enough cash.';
-  spend(g, vault.price);
-  const [lo, hi] = weighted(VAULT_ODDS);
-  const target = vault.price * between(lo, hi);
-  const pool = vaultPool(g);
-  // Black Labels only show up as the big hits.
-  const near = pool.filter((x) => x.v >= target * 0.85 && x.v <= target * 1.18 && (!x.black || lo >= 4));
-  const blacks = near.filter((x) => x.black);
-  const choice = (lo >= 7 && blacks.length ? pick(blacks) : near.length ? pick(near) : null)
-    ?? pool.reduce((a, b) => (Math.abs(b.v - target) < Math.abs(a.v - target) ? b : a));
-  let item: Single;
-  if (choice.s.slab) {
-    item = { uid: g.nextUid++, cardId: choice.s.cardId, foil: choice.s.foil, slab: { ...choice.s.slab, cert: 30_000_000 + Math.floor(random() * 69_999_999) } };
-    g.slabs.push(item);
-  } else {
-    addCard(g, choice.s.cardId, choice.s.foil);
-    item = { uid: 0, cardId: choice.s.cardId, foil: choice.s.foil };
-  }
-  const value = singleValue(g, item);
-  g.stats.bought += vault.price;
-  log(g, value >= vault.price ? 'hit' : 'info', `${vault.icon} ${vault.name}: ${CARD_BY_ID[item.cardId].name}${item.slab ? ` · ${slabTitle(item.slab)}` : ''} worth ${fmt(value)} (${(value / vault.price).toFixed(1)}×).`);
-  return { vault, item, value };
 }

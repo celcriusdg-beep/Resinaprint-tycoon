@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import { CARD_BY_ID, SET_IDS, SETS, type SetId } from '../data/cards';
+import { SET_IDS, SETS, type SetId } from '../data/cards';
 import { fmt, rawValue, sealedValue, singleValue } from '../game/economy';
-import {
-  VAULTS, VAULT_TABLE, cancelRaffle, openVault, packBattle, prizeName, prizeWorth, startRaffle, ticketsPerDay,
-  type Battle, type Prize, type VaultResult,
-} from '../game/extras';
-import { slabTitle } from '../game/grading';
+import { cancelRaffle, packBattle, prizeName, prizeWorth, startRaffle, ticketsPerDay, type Battle, type Prize } from '../game/extras';
+import { BAND_LABEL, VAULTS, VAULT_RTP, oddsText, openVault, prizeLabel, vaultTable, type VaultDef, type VaultResult } from '../game/vaults';
+import { ItemImage } from './ListSheet';
 import type { Pull } from '../game/packs';
 import { sealedCount } from '../game/sim';
 import type { SealedKind, Single } from '../game/types';
@@ -221,34 +219,63 @@ export function VaultsSection() {
   const g = useStore((s) => s.g);
   useStore((s) => s.rev);
   const [result, setResult] = useState<VaultResult | null>(null);
-  const [odds, setOdds] = useState(false);
-  const open = (id: (typeof VAULTS)[number]['id']) => {
+  const [prizes, setPrizes] = useState<VaultDef | null>(null);
+  const open = (id: VaultDef['id']) => {
     const r = act((s) => openVault(s, id));
     if (typeof r === 'string') useStore.getState().say(r, true);
     else setResult(r);
   };
   return (
-    <Section title="🎁 Rift Vaults — mystery boxes" right={<button className="link" onClick={() => setOdds((v) => !v)}>{odds ? 'Hide odds' : 'Odds'}</button>}>
-      <p className="muted small">An online seller of hit boxes: one card or slab per vault, worth at least 10% of the price — or up to 12×, Black Labels included. On average they pay back a bit less than they cost.</p>
-      {odds && (
-        <div className="odds">
-          {VAULT_TABLE.map((t) => <div key={t.lo}><span>{t.lo}×–{t.hi}× the price</span><b>{(t.chance * 100).toFixed(1)}%</b></div>)}
-        </div>
-      )}
+    <Section title="🎁 Rift Vaults — mystery boxes">
+      <p className="muted small">Every vault has a public prize list with odds. Prizes are real cards, slabs and sealed product, worth their real market value — pull a Black Label and it's yours, worth every dollar. On average vaults pay back about {Math.round(VAULT_RTP * 100)}% of the price; the prize list changes every day.</p>
       <div className="vaults">
         {VAULTS.map((v) => {
+          const t = vaultTable(g, v);
+          const top = t.prizes[0];
           return (
             <div key={v.id} className={`vault v-${v.id}`}>
               <span className="vault-icon">{v.icon}</span>
               <b>{v.name}</b>
-              <span className="small">{fmt(v.price * 0.1)} – {fmt(v.price * 12)}</span>
-              <Button kind="gold" small disabled={g.cash < v.price} onClick={() => open(v.id)}>{fmt(v.price)}</Button>
+              <span className="muted small">{v.blurb}</span>
+              {top && <span className="small vault-top">Top prize: <b>{fmt(top.value)}</b><br />{prizeLabel(top)}</span>}
+              <div className="row">
+                <Button small kind="ghost" onClick={() => setPrizes(v)}>Prizes</Button>
+                <Button kind="gold" small disabled={g.cash < v.price} onClick={() => open(v.id)}>{fmt(v.price)}</Button>
+              </div>
             </div>
           );
         })}
       </div>
+      {prizes && <PrizeList v={prizes} onOpen={() => { setPrizes(null); open(prizes.id); }} onClose={() => setPrizes(null)} />}
       {result && <VaultReveal r={result} onAgain={() => { const id = result.vault.id; setResult(null); open(id); }} onClose={() => setResult(null)} />}
     </Section>
+  );
+}
+
+function PrizeList({ v, onOpen, onClose }: { v: VaultDef; onOpen: () => void; onClose: () => void }) {
+  const g = useStore((s) => s.g);
+  const t = vaultTable(g, v);
+  const bands = [...new Set(t.prizes.map((p) => p.band))];
+  return (
+    <Modal title={`${v.icon} ${v.name} · ${fmt(v.price)}`} onClose={onClose} footer={<Button kind="gold" wide disabled={g.cash < v.price} onClick={onOpen}>Open one · {fmt(v.price)}</Button>}>
+      <p className="muted small">Today's prizes and odds. Pays back {Math.round(t.rtp * 100)}% on average.</p>
+      {bands.map((b) => {
+        const list = t.prizes.filter((p) => p.band === b);
+        const chance = list.reduce((n, p) => n + p.chance, 0);
+        return (
+          <div key={b} className="prize-band">
+            <div className="row between"><b>{BAND_LABEL[b]}</b><span className="muted small">{oddsText(chance)} in total</span></div>
+            {list.map((p, i) => (
+              <div key={i} className="prize-row">
+                <div className="offer-thumb small"><ItemImage item={p.item} /></div>
+                <div className="offer-info"><span className="small">{prizeLabel(p)}</span><span className="muted small">{oddsText(p.chance)}</span></div>
+                <div className="prize-val"><b>{fmt(p.value)}</b><span className={`small ${p.value >= v.price ? 'up' : 'down'}`}>{(p.value / v.price).toFixed(p.value >= v.price * 10 ? 0 : 1)}×</span></div>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </Modal>
   );
 }
 
@@ -256,7 +283,7 @@ function VaultReveal({ r, onAgain, onClose }: { r: VaultResult; onAgain: () => v
   const g = useStore((s) => s.g);
   const [shown, setShown] = useState(false);
   const x = r.value / r.vault.price;
-  const c = CARD_BY_ID[r.item.cardId];
+  const profit = r.value - r.vault.price;
   return (
     <Modal title={`${r.vault.icon} ${r.vault.name}`} onClose={onClose} footer={shown ? (
       <div className="row">
@@ -270,12 +297,13 @@ function VaultReveal({ r, onAgain, onClose }: { r: VaultResult; onAgain: () => v
           <b>Tap to open</b>
         </button>
       ) : (
-        <div className={`vault-reveal${x >= 4 ? ' grail' : x >= 1 ? ' win' : ''}`}>
-          <div className="vault-item">{r.item.slab ? <Slab s={{ ...r.item, slab: r.item.slab }} /> : <CardImage id={r.item.cardId} foil={r.item.foil} />}</div>
-          <b className="vault-name">{c.name}{r.item.slab ? ` · ${slabTitle(r.item.slab)}` : r.item.foil && c.kind === 'std' ? ' (foil)' : ''}</b>
+        <div className={`vault-reveal${x >= 6 ? ' grail' : x >= 1 ? ' win' : ''}`}>
+          {r.prize.band === 'chase' && <span className="chase-banner">👑 CHASE PRIZE · {oddsText(r.prize.chance)}</span>}
+          <div className="vault-item"><ItemImage item={r.item} big /></div>
+          <b className="vault-name">{prizeLabel(r.prize)}</b>
           <span className="vault-value">{fmt(r.value)}</span>
-          <span className={`vault-x${x >= 1 ? ' up' : ''}`}>{x.toFixed(x < 1 ? 2 : 1)}× the price{x >= 4 ? ' — what a hit!' : x >= 1 ? ' — profit!' : ''}</span>
-          <span className="muted small">{r.item.slab ? 'It’s with your slabs on the Grading tab.' : 'It’s in your binder.'}</span>
+          <span className={`vault-x${profit >= 0 ? ' up' : ''}`}>{profit >= 0 ? `+${fmt(profit)} profit` : `${fmt(profit)} vs the price`} · {x.toFixed(x < 1 ? 2 : 1)}×</span>
+          <span className="muted small">{r.item.kind === 'sealed' ? 'It’s in your Stash.' : r.item.s.slab ? 'It’s with your slabs in the Binder.' : 'It’s in your binder.'}</span>
         </div>
       )}
     </Modal>
