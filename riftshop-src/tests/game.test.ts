@@ -7,7 +7,7 @@ import { rollGrade, slabMult } from '../src/game/grading';
 import { openVault, packBattle, startRaffle, vsMarket } from '../src/game/extras';
 import { EVENTS, preorder } from '../src/game/events';
 import { rawValue, sealedValue } from '../src/game/economy';
-import { addToCart, cartTotal, checkout, sealedOffers, singleOffers, wholesale } from '../src/game/market';
+import { SELLERS, addToCart, cartTotal, checkout, sealedOffers, singleOffers, wholesale } from '../src/game/market';
 import { counterOffer, listItem, unlist } from '../src/game/selling';
 import { STYLES, acceptCounter, acceptTradeOffer, checkTrade, newTradeOffers, proposeTrade } from '../src/game/trading';
 import { acceptVisitor, counterVisitor, currentVisitor, leaveMeetup, meetupToday, passVisitor, startMeetup } from '../src/game/meetups';
@@ -450,5 +450,26 @@ describe('save, grading, events', () => {
     const w = netWorth(g).total;
     listItem(g, { kind: 'sealed', set: 'VEN', sealed: 'pack', qty: 10 }, 99);
     expect(netWorth(g).total).toBeCloseTo(w, 5);
+  });
+});
+
+describe('fast delivery', () => {
+  it('every seller delivers within a day (hours, not days)', () => {
+    for (const s of SELLERS) {
+      expect(s.hours[1]).toBeLessThanOrEqual(20);
+      expect(s.hours[0]).toBeGreaterThanOrEqual(1);
+    }
+    setRandom(mulberry32(41));
+    const g = newGame();
+    g.cash = 5_000;
+    const o = sealedOffers(g, 'VEN', 'pack').find((x) => x.seller.type === 'store')!;
+    addToCart(g, o, 2);
+    checkout(g);
+    g.orders[0].lost = false;
+    const placed = g.hours;
+    let waited = 0;
+    while (g.orders[0].status === 'shipping' && waited < 40) { advance(g, 0.5); waited += 0.5; }
+    expect(g.orders[0].status).toBe('delivered');
+    expect(g.hours - placed).toBeLessThanOrEqual(o.seller.hours[1] + 0.5);
   });
 });

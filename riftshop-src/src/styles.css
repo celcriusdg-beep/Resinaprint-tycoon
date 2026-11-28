@@ -697,3 +697,10 @@ body.sheet-open .content { overflow: hidden; }
 .trade-pick .pick.on { border-color: var(--gold); background: rgba(242, 193, 78, 0.12); }
 .want-tag { position: absolute; top: 2px; left: 2px; background: var(--good); color: #062b16; font-size: 8.5px; font-weight: 900; padding: 1px 4px; border-radius: 4px; }
 .trade-foot { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+
+/* Price nudges: −20% −5% −1% | Market | +1% +5% +20% (of the current price) */
+.price-steps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.price-steps button { padding: 8px 0; border-radius: 9px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); color: var(--text); font-size: 12.5px; font-weight: 700; }
+.price-steps .minus { color: #ff9aa6; }
+.price-steps .plus { color: var(--good); }
+.price-steps .mkt { background: rgba(155, 109, 255, 0.18); font-size: 11.5px; }

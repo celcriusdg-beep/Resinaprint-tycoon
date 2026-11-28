@@ -1,6 +1,18 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { CARD_BY_ID, CARDS, SET_IDS, SETS, type SetId } from '../data/cards';
 import { DAY_HOURS, fmt, productValue, rawValue, sealedValue } from '../game/economy';
+
+/** "1–3 h" / "8–16 h" delivery labels. */
+export function deliveryText(h: [number, number]): string {
+  return `${h[0]}–${h[1]} h`;
+}
+
+/** Time left until a package arrives. */
+export function etaText(hoursLeft: number): string {
+  if (hoursLeft < 0.75) return 'arriving any minute';
+  if (hoursLeft < DAY_HOURS) return `arrives in ~${Math.ceil(hoursLeft)} h`;
+  return `arrives in ~${(hoursLeft / DAY_HOURS).toFixed(1)} days`;
+}
 import { preorder, preorderLimit, preorderPrice, preordered } from '../game/events';
 import {
   SELLER_BY_ID, addToCart, bestSingleDeals, cartTotal, checkout, inCart, productName, removeFromCart, sealedOffers, shippingFor, singleOffers,
@@ -181,7 +193,7 @@ function OffersSheet({ title, offers, market, onClose, top }: { title: string; o
               <div className="offer-thumb"><ProductThumb p={o.product} /></div>
               <div className="offer-info">
                 <b>{o.seller.name} <span className="badge">{TYPE_BADGE[o.seller.type]}</span></b>
-                <span className="muted small">{o.seller.rating}% · {o.seller.sales.toLocaleString('en-US')} sales · ships in {o.seller.days[0]}–{o.seller.days[1]} days · {o.seller.ship ? `${fmt(o.seller.ship)} shipping` : 'free shipping'}{o.seller.freeShip ? ` (free over ${fmt(o.seller.freeShip)})` : ''}</span>
+                <span className="muted small">{o.seller.rating}% · {o.seller.sales.toLocaleString('en-US')} sales · delivery {deliveryText(o.seller.hours)} · {o.seller.ship ? `${fmt(o.seller.ship)} shipping` : 'free shipping'}{o.seller.freeShip ? ` (free over ${fmt(o.seller.freeShip)})` : ''}</span>
                 {o.product.kind === 'single' && o.product.grade && <span className="small">{productName(o.product)}</span>}
                 <span className="small"><b className="offer-price">{fmt(o.price)}</b> <Pct price={o.price} value={o.product.kind === 'single' && o.product.grade ? v : market} /> · {left} in stock{o.seller.minBoxes ? ` · min ${o.seller.minBoxes} boxes` : ''}</span>
                 {locked ? <span className="locked-note">🔒 Business account needed (Pro seller)</span> : (
@@ -235,7 +247,7 @@ function Cart({ onClose }: { onClose: () => void }) {
                 <button className="x small" onClick={() => act((st) => removeFromCart(st, st.cart.indexOf(l)))}>✕</button>
               </div>
             ))}
-            <div className="row between small muted"><span>Shipping · {s.days[0]}–{s.days[1]} days</span><span>{ship ? fmt(ship) : 'free'}</span></div>
+            <div className="row between small muted"><span>Shipping · {deliveryText(s.hours)}</span><span>{ship ? fmt(ship) : 'free'}</span></div>
           </div>
         );
       })}
@@ -254,10 +266,7 @@ function Orders() {
   const g = useStore((s) => s.g);
   if (!g.orders.length && !g.preorders.length) return <p className="muted small">No orders yet. Buy something and it shows up here while it's on the way.</p>;
   const status = (o: (typeof g.orders)[number]) => {
-    if (o.status === 'shipping') {
-      const d = (o.arriveAt - g.hours) / DAY_HOURS;
-      return d < 0.5 ? 'arriving today' : `arrives in ~${Math.ceil(d)} day${Math.ceil(d) > 1 ? 's' : ''}`;
-    }
+    if (o.status === 'shipping') return etaText(o.arriveAt - g.hours);
     return o.status === 'delivered' ? '✅ delivered' : o.status === 'lost' ? '📭 missing — case open' : o.status === 'refunded' ? '💰 refunded' : '❌ lost';
   };
   return (

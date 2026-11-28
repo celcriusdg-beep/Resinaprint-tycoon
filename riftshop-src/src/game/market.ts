@@ -20,7 +20,8 @@ export interface Seller {
   ship: number;
   /** Free shipping from this order total (stores). */
   freeShip?: number;
-  days: [number, number];
+  /** Delivery time in hours (a day is 12 hours). */
+  hours: [number, number];
   /** Chance a package never arrives. */
   risk: number;
   /** Chance you get your money back when it doesn't. */
@@ -36,16 +37,16 @@ export interface Seller {
 }
 
 export const SELLERS: Seller[] = [
-  { id: 'riftside', name: 'Riftside Games', type: 'store', rating: 99.8, sales: 18_400, ship: 4.99, freeShip: 100, days: [2, 3], risk: 0.002, refund: 1, sealedMult: [1, 1.06], singlesMult: [1.08, 1.22], blurb: 'Local game store with a webshop. Sells at MSRP — when there is stock.' },
-  { id: 'portal', name: 'Portal Hobby', type: 'store', rating: 99.9, sales: 52_100, ship: 5.99, freeShip: 150, days: [1, 2], risk: 0.001, refund: 1, sealedMult: [1.03, 1.1], singlesMult: [1.12, 1.28], blurb: 'Big online hobby store. Fast shipping, rarely the cheapest.' },
-  { id: 'nexus', name: 'Nexus Cards', type: 'store', rating: 99.5, sales: 7_900, ship: 3.99, freeShip: 75, days: [2, 4], risk: 0.004, refund: 1, sealedMult: [0.98, 1.06], singlesMult: [1.05, 1.18], blurb: 'Card shop. Good singles prices.' },
-  { id: 'flipzone', name: 'FlipZone', type: 'reseller', rating: 97.8, sales: 3_200, ship: 6.5, days: [2, 5], risk: 0.01, refund: 0.9, sealedMult: [0.92, 1.22], singlesMult: [0.95, 1.15], slabs: true, blurb: 'Reseller. Sometimes a steal, sometimes a scalper.' },
-  { id: 'slabking', name: 'SlabKing', type: 'reseller', rating: 98.9, sales: 1_450, ship: 8, days: [3, 5], risk: 0.006, refund: 0.95, sealedMult: [1.05, 1.2], singlesMult: [1, 1.2], slabs: true, blurb: 'Graded cards specialist: PSA and Beckett slabs.' },
-  { id: 'mike', name: 'mike_collects', type: 'private', rating: 100, sales: 12, ship: 3.5, days: [2, 4], risk: 0.02, refund: 0.75, sealedMult: [0.8, 0.95], singlesMult: [0.8, 0.98], blurb: 'Private seller clearing out his collection.' },
-  { id: 'jinx', name: 'jinx4life', type: 'private', rating: 96.1, sales: 77, ship: 2.9, days: [2, 6], risk: 0.035, refund: 0.65, sealedMult: [0.82, 1], singlesMult: [0.78, 0.95], blurb: 'Private seller. Cheap, ships when they feel like it.' },
-  { id: 'pete', name: 'pullrate_pete', type: 'private', rating: 91.4, sales: 23, ship: 3.2, days: [3, 7], risk: 0.07, refund: 0.5, sealedMult: [0.75, 0.9], singlesMult: [0.72, 0.9], blurb: 'Too-good-to-be-true prices. Some buyers never got their stuff.' },
-  { id: 'arcane', name: 'Arcane Distribution', type: 'b2b', rating: 99.6, sales: 2_300, ship: 0, days: [3, 5], risk: 0.001, refund: 1, minBoxes: 6, sealedMult: [1, 1], blurb: 'Wholesaler (B2B). Business accounts only, minimum 6 boxes per order.' },
-  { id: 'bandle', name: 'Bandle Wholesale', type: 'b2b', rating: 99.2, sales: 980, ship: 0, days: [4, 7], risk: 0.003, refund: 1, minBoxes: 12, sealedMult: [0.96, 0.96], blurb: 'Wholesaler (B2B). Cheapest boxes around, minimum 12 boxes per order.' },
+  { id: 'riftside', name: 'Riftside Games', type: 'store', rating: 99.8, sales: 18_400, ship: 4.99, freeShip: 100, hours: [3, 6], risk: 0.002, refund: 1, sealedMult: [1, 1.06], singlesMult: [1.08, 1.22], blurb: 'Local game store with a webshop. Sells at MSRP — when there is stock.' },
+  { id: 'portal', name: 'Portal Hobby', type: 'store', rating: 99.9, sales: 52_100, ship: 5.99, freeShip: 150, hours: [1, 3], risk: 0.001, refund: 1, sealedMult: [1.03, 1.1], singlesMult: [1.12, 1.28], blurb: 'Big online hobby store. Fast shipping, rarely the cheapest.' },
+  { id: 'nexus', name: 'Nexus Cards', type: 'store', rating: 99.5, sales: 7_900, ship: 3.99, freeShip: 75, hours: [3, 8], risk: 0.004, refund: 1, sealedMult: [0.98, 1.06], singlesMult: [1.05, 1.18], blurb: 'Card shop. Good singles prices.' },
+  { id: 'flipzone', name: 'FlipZone', type: 'reseller', rating: 97.8, sales: 3_200, ship: 6.5, hours: [4, 10], risk: 0.01, refund: 0.9, sealedMult: [0.92, 1.22], singlesMult: [0.95, 1.15], slabs: true, blurb: 'Reseller. Sometimes a steal, sometimes a scalper.' },
+  { id: 'slabking', name: 'SlabKing', type: 'reseller', rating: 98.9, sales: 1_450, ship: 8, hours: [6, 12], risk: 0.006, refund: 0.95, sealedMult: [1.05, 1.2], singlesMult: [1, 1.2], slabs: true, blurb: 'Graded cards specialist: PSA and Beckett slabs.' },
+  { id: 'mike', name: 'mike_collects', type: 'private', rating: 100, sales: 12, ship: 3.5, hours: [4, 10], risk: 0.02, refund: 0.75, sealedMult: [0.8, 0.95], singlesMult: [0.8, 0.98], blurb: 'Private seller clearing out his collection.' },
+  { id: 'jinx', name: 'jinx4life', type: 'private', rating: 96.1, sales: 77, ship: 2.9, hours: [6, 16], risk: 0.035, refund: 0.65, sealedMult: [0.82, 1], singlesMult: [0.78, 0.95], blurb: 'Private seller. Cheap, ships when they feel like it.' },
+  { id: 'pete', name: 'pullrate_pete', type: 'private', rating: 91.4, sales: 23, ship: 3.2, hours: [8, 20], risk: 0.07, refund: 0.5, sealedMult: [0.75, 0.9], singlesMult: [0.72, 0.9], blurb: 'Too-good-to-be-true prices. Some buyers never got their stuff.' },
+  { id: 'arcane', name: 'Arcane Distribution', type: 'b2b', rating: 99.6, sales: 2_300, ship: 0, hours: [6, 12], risk: 0.001, refund: 1, minBoxes: 6, sealedMult: [1, 1], blurb: 'Wholesaler (B2B). Business accounts only, minimum 6 boxes per order.' },
+  { id: 'bandle', name: 'Bandle Wholesale', type: 'b2b', rating: 99.2, sales: 980, ship: 0, hours: [8, 16], risk: 0.003, refund: 1, minBoxes: 12, sealedMult: [0.96, 0.96], blurb: 'Wholesaler (B2B). Cheapest boxes around, minimum 12 boxes per order.' },
 ];
 
 export const SELLER_BY_ID: Record<string, Seller> = Object.fromEntries(SELLERS.map((s) => [s.id, s]));
@@ -223,16 +224,16 @@ export function checkout(g: GameState): string | null {
     if (s.minBoxes && boxesIn(lines) < s.minBoxes) return `${s.name} has a minimum order of ${s.minBoxes} boxes (a case counts as 6).`;
   }
   if (g.cash < t.total) return 'Not enough cash for this order.';
-  const delay = activeEvent(g)?.id === 'delays' ? 1 + random() : 0;
+  const delay = activeEvent(g)?.id === 'delays' ? 6 + random() * 6 : 0;
   for (const [id, lines] of Object.entries(t.bySeller)) {
     const s = SELLER_BY_ID[id];
     const ship = shippingFor(id, lines);
     const paid = lines.reduce((n, l) => n + l.price * l.qty, 0) + ship;
     spend(g, paid);
-    let days = s.days[0] + random() * (s.days[1] - s.days[0]) + delay;
-    if (s.type === 'private' && random() < 0.15) days += 1 + random() * 2;
+    let hours = s.hours[0] + random() * (s.hours[1] - s.hours[0]) + delay;
+    if (s.type === 'private' && random() < 0.15) hours += 4 + random() * 6; // shipped late
     const scam = activeEvent(g)?.id === 'scams' && s.type === 'private' ? 3 : 1;
-    const o: Order = { id: nextId(), sellerId: id, lines: lines.map((l) => ({ ...l })), paid, shipping: ship, placedAt: g.hours, arriveAt: g.hours + days * DAY_HOURS, lost: random() < s.risk * scam, status: 'shipping' };
+    const o: Order = { id: nextId(), sellerId: id, lines: lines.map((l) => ({ ...l })), paid, shipping: ship, placedAt: g.hours, arriveAt: g.hours + hours, lost: random() < s.risk * scam, status: 'shipping' };
     g.orders.unshift(o);
     for (const l of lines) g.bought[`${id}|${productKey(l.product)}`] = (g.bought[`${id}|${productKey(l.product)}`] ?? 0) + l.qty;
     g.stats.bought += paid;
@@ -263,8 +264,8 @@ export function ordersTick(g: GameState): void {
     if (o.status === 'shipping' && o.arriveAt <= g.hours) {
       if (o.lost) {
         o.status = 'lost';
-        o.caseAt = g.hours + 2 * DAY_HOURS;
-        notify(g, '📭', 'Package missing', `Your order from ${s.name} (${fmt(o.paid)}) should have arrived by now. You opened a case with the marketplace — the decision takes a couple of days.`);
+        o.caseAt = g.hours + DAY_HOURS;
+        notify(g, '📭', 'Package missing', `Your order from ${s.name} (${fmt(o.paid)}) should have arrived by now. You opened a case with the marketplace — they decide within a day.`);
         log(g, 'bad', `📭 Your package from ${s.name} never showed up. Case opened.`);
       } else {
         o.status = 'delivered';

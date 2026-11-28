@@ -142,3 +142,17 @@ export function WorthChart({ points }: { points: { day: number; v: number }[] })
     </div>
   );
 }
+
+const STEPS = [-0.2, -0.05, -0.01, 0.01, 0.05, 0.2];
+
+/** Nudge a price: each button adds or takes off that % of the current price. "Market" resets it. */
+export function PriceSteps({ price, market, onChange }: { price: number; market: number; onChange: (p: number) => void }) {
+  const set = (p: number) => onChange(Math.max(0.05, Math.round(p * 100) / 100));
+  return (
+    <div className="price-steps">
+      {STEPS.slice(0, 3).map((x) => <button key={x} className="minus" onClick={() => set(price * (1 + x))}>−{Math.round(-x * 100)}%</button>)}
+      <button className="mkt" onClick={() => set(market)}>Market</button>
+      {STEPS.slice(3).map((x) => <button key={x} className="plus" onClick={() => set(price * (1 + x))}>+{Math.round(x * 100)}%</button>)}
+    </div>
+  );
+}

@@ -7,7 +7,7 @@ import { itemName, ownedSingles, sealedCount } from '../game/sim';
 import type { Item, Listing, SealedKind } from '../game/types';
 import { tryAct, useStore } from '../store';
 import { CardImage } from './CardImage';
-import { Button, Modal, Pct, PriceInput } from './common';
+import { Button, Modal, Pct, PriceInput, PriceSteps } from './common';
 import { ProductImage, Slab } from './visuals';
 
 export function ItemImage({ item, big }: { item: Item; big?: boolean }) {
@@ -41,11 +41,7 @@ export function ListSheet({ item, onClose }: { item: Item; onClose: () => void }
         <div><span>You get</span><b className={net > 0 ? 'up' : 'down'}>{fmt(net)}</b></div>
       </div>
       <PriceInput value={price} onChange={setPrice} big />
-      <div className="quick-prices">
-        {[0.9, 0.95, 1, 1.05, 1.1, 1.2].map((m) => (
-          <button key={m} onClick={() => setPrice(Math.max(0.05, Math.round(v * m * 100) / 100))}>{m === 1 ? 'Market' : `${m > 1 ? '+' : '−'}${Math.round(Math.abs(m - 1) * 100)}%`}</button>
-        ))}
-      </div>
+      <PriceSteps price={price} market={v} onChange={setPrice} />
       {item.kind === 'sealed' && have > 1 && (
         <label className="markup">
           <span>How many: <b>{qty}</b> of {have}</span>

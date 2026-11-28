@@ -7,7 +7,7 @@ import { acceptOffer, counterOffer, declineOffer, listingLimit, netFor, sellEsti
 import { itemName } from '../game/sim';
 import type { Item } from '../game/types';
 import { act, tryAct, useStore } from '../store';
-import { Button, Modal, Pct, PriceInput, Section } from './common';
+import { Button, Modal, Pct, PriceInput, PriceSteps, Section } from './common';
 import { ItemImage, ListSheet, PickToList } from './ListSheet';
 
 /** Selling: your online listings, offers from buyers, and meetups in real life. */
@@ -66,11 +66,7 @@ function EditListing({ uid, onClose }: { uid: number; onClose: () => void }) {
         <div><span>You get</span><b>{fmt(netFor(g, unit, l.price))}</b></div>
       </div>
       <PriceInput value={l.price} onChange={(p) => act((s) => setListingPrice(s, uid, p))} big />
-      <div className="quick-prices">
-        {[0.9, 0.95, 1, 1.05, 1.1, 1.2].map((m) => (
-          <button key={m} onClick={() => act((s) => setListingPrice(s, uid, v * m))}>{m === 1 ? 'Market' : `${m > 1 ? '+' : '−'}${Math.round(Math.abs(m - 1) * 100)}%`}</button>
-        ))}
-      </div>
+      <PriceSteps price={l.price} market={v} onChange={(p) => act((s) => setListingPrice(s, uid, p))} />
       <p className="muted small center">{sellEstimate(g, l)}</p>
       <Button kind="ghost" wide onClick={() => { act((s) => unlist(s, uid)); onClose(); }}>Take it down</Button>
     </Modal>
@@ -96,6 +92,7 @@ function OfferRow({ id }: { id: number }) {
           <Button kind="primary" small onClick={() => tryAct((s) => acceptOffer(s, id), `Sold to ${o.buyer}!`)}>Accept</Button>
           <Button small kind="ghost" onClick={() => act((s) => declineOffer(s, id))}>Decline</Button>
         </div>
+        <PriceSteps price={counter} market={v} onChange={setCounter} />
         <div className="row">
           <PriceInput value={counter} onChange={setCounter} />
           <Button small onClick={() => { const r = act((s) => counterOffer(s, id, counter)); setMsg(r.text); if (r.result !== 'countered') useStore.getState().say(r.text, r.result === 'walked'); }}>Counter</Button>
@@ -174,6 +171,7 @@ function MeetupSheet({ onClose }: { onClose: () => void }) {
             <Button kind="primary" wide onClick={() => tryAct((s) => acceptVisitor(s), v.kind === 'buyer' ? `Sold for ${fmt(v.offer)}!` : `Bought for ${fmt(v.offer)}!`)}>
               {v.kind === 'buyer' ? `Sell for ${fmt(v.offer)}` : `Buy for ${fmt(v.offer)}`} <Pct price={v.offer} value={mv} />
             </Button>
+            <PriceSteps price={price} market={mv} onChange={setPrice} />
             <div className="row">
               <PriceInput value={price} onChange={setPrice} />
               <Button onClick={() => { const r = act((s) => counterVisitor(s, price)); setSaid(r.text); }}>{v.kind === 'buyer' ? 'Ask this' : 'Offer this'}</Button>

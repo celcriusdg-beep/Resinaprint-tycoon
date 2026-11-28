@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { SET_IDS, SETS, preloadCards, type SetId } from '../data/cards';
-import { DAY_HOURS, fmt, sealedValue } from '../game/economy';
+import { fmt, sealedValue } from '../game/economy';
 import { SELLER_BY_ID, productName } from '../game/market';
+import { etaText } from './ShopWeb';
 import type { Pull } from '../game/packs';
 import { openSealed, sealedCount, sealedName } from '../game/sim';
 import type { Item, SealedKind } from '../game/types';
@@ -73,7 +74,7 @@ export function StashScreen() {
         <Section title="🚚 On the way">
           {coming.map((o) => (
             <div key={o.id} className="order">
-              <div className="row between"><b>{SELLER_BY_ID[o.sellerId].name}</b><span className="muted small">~{Math.max(0, Math.ceil((o.arriveAt - g.hours) / DAY_HOURS))} days</span></div>
+              <div className="row between"><b>{SELLER_BY_ID[o.sellerId].name}</b><span className="muted small">{etaText(o.arriveAt - g.hours)}</span></div>
               <span className="small">{o.lines.map((l) => productName(l.product, l.qty)).join(', ')}</span>
             </div>
           ))}
