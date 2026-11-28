@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
 import { CARD_BY_ID, RARITY_ORDER, SET_IDS, SETS, kindLabel, setCards, type SetId } from '../data/cards';
-import { BUYLIST_RATE, ONLINE_FEE, fmt, marketMult, rawValue, singleValue } from '../game/economy';
+import { DAY_HOURS, fmt, marketMult, rawValue, singleValue } from '../game/economy';
 import { COMPANIES, slabTitle } from '../game/grading';
-import { isUnlocked, unlockLevel } from '../game/progression';
-import { displaySlots, listInDisplay, listOnDesk, listOnline, rawCount, sellToBuylist, sendToGrading } from '../game/sim';
-import { slabDeskSlots } from '../game/shop';
-import type { Company, Single } from '../game/types';
+import { BUYLIST_RATE, sellToBuylist } from '../game/selling';
+import { rawCount, sendToGrading } from '../game/sim';
+import type { Company, Item, Single } from '../game/types';
 import { Slab } from './visuals';
 import { act, tryAct, useStore } from '../store';
 import { CardImage, RARITY_COLOR } from './CardImage';
-import { Button, Modal, PriceInput, Pct } from './common';
+import { Button, Modal, Section } from './common';
+import { ListSheet } from './ListSheet';
 
 type Filter = 'all' | 'owned' | 'missing';
 type Printing = 'all' | 'std' | 'alt' | 'over' | 'sig';
@@ -35,6 +35,20 @@ const SORTS: { id: Sort; label: string }[] = [
 const SORT_KEY = 'riftshop-binder-sort';
 
 export function BinderScreen() {
+  const [view, setView] = useState<'cards' | 'slabs'>('cards');
+  const g = useStore((s) => s.g);
+  return (
+    <div className="screen">
+      <div className="seg big">
+        <button className={view === 'cards' ? 'on' : ''} onClick={() => setView('cards')}>📖 Cards</button>
+        <button className={view === 'slabs' ? 'on' : ''} onClick={() => setView('slabs')}>🏅 Slabs & grading{g.grading.length ? ` (${g.grading.length})` : ''}</button>
+      </div>
+      {view === 'cards' ? <Cards /> : <Slabs />}
+    </div>
+  );
+}
+
+function Cards() {
   const g = useStore((s) => s.g);
   useStore((s) => s.rev);
   // Open on the set you own the most of.
@@ -72,7 +86,7 @@ export function BinderScreen() {
   const have = base.filter((c) => g.seen[c.id]).length;
   const ownedValue = list.reduce((t, c) => t + (g.cards[c.id]?.[0] ?? 0) * rawValue(g, c.id, false) + (g.cards[c.id]?.[1] ?? 0) * rawValue(g, c.id, true), 0);
   return (
-    <div className="screen">
+    <>
       <div className="set-tabs">
         <button className={set === 'ALL' ? 'on' : ''} onClick={() => setSet('ALL')}>All sets</button>
         {SET_IDS.map((s) => (
@@ -116,7 +130,45 @@ export function BinderScreen() {
         })}
         {list.length === 0 && <p className="muted small">No cards match.</p>}
       </div>
-    </div>
+    </>
+  );
+}
+
+function Slabs() {
+  const g = useStore((s) => s.g);
+  useStore((s) => s.rev);
+  const slabs = [...g.slabs].sort((a, b) => singleValue(g, b) - singleValue(g, a));
+  return (
+    <>
+      <Section title={`At the graders (${g.grading.length})`}>
+        {g.grading.length === 0 && <p className="muted small">Nothing at PSA or Beckett. Tap a card you own → Grade it.</p>}
+        {g.grading.map((j) => {
+          const left = Math.max(0, j.readyAt - g.hours);
+          const total = Math.max(0.01, j.readyAt - j.sentAt);
+          return (
+            <div className="listing" key={j.uid}>
+              <CardImage id={j.cardId} foil={j.foil} thumb />
+              <div className="listing-info">
+                <b>{CARD_BY_ID[j.cardId].name}</b>
+                <span className="small"><b className={j.company === 'PSA' ? 'psa-txt' : 'bgs-txt'}>{j.company === 'PSA' ? 'PSA' : 'Beckett'}</b> {j.tier} · back in {left >= DAY_HOURS ? `${(left / DAY_HOURS).toFixed(1)} days` : `${left.toFixed(1)} h`}</span>
+                <div className="bar"><div style={{ width: `${(1 - left / total) * 100}%` }} /></div>
+              </div>
+            </div>
+          );
+        })}
+      </Section>
+      <Section title={`Your slabs (${slabs.length})`}>
+        {slabs.length === 0 && <p className="muted small">Graded cards come back in PSA or Beckett slabs. You can also buy slabs on the Shop tab.</p>}
+        <div className="slab-grid">
+          {slabs.map((s) => (
+            <div key={s.uid} onClick={() => useStore.getState().showCard(s.cardId)}>
+              <Slab s={{ ...s, slab: s.slab! }} small />
+              <div className="slab-val"><span>{slabTitle(s.slab!)}</span><b>{fmt(singleValue(g, s))}</b></div>
+            </div>
+          ))}
+        </div>
+      </Section>
+    </>
   );
 }
 
@@ -125,8 +177,8 @@ export function CardModal() {
   const id = useStore((s) => s.cardId);
   const g = useStore((s) => s.g);
   useStore((s) => s.rev);
-  const [action, setAction] = useState<{ s: Single; mode: 'display' | 'desk' | 'online' | 'grade' } | null>(null);
-  const [price, setPrice] = useState(0);
+  const [action, setAction] = useState<{ s: Single; mode: 'grade' } | null>(null);
+  const [listing, setListing] = useState<Item | null>(null);
   const [company, setCompany] = useState<Company>('PSA');
   const [tier, setTier] = useState('regular');
   if (!id) return null;
@@ -138,12 +190,7 @@ export function CardModal() {
     if (rawCount(g, id, foil) > 0) copies.push({ s: { uid: 0, cardId: id, foil }, label: `${foil && c.kind === 'std' ? 'Foil' : 'Raw'} ×${rawCount(g, id, foil)}` });
   }
   for (const sl of g.slabs.filter((x) => x.cardId === id)) copies.push({ s: sl, label: slabTitle(sl.slab!) });
-  const begin = (s: Single, mode: 'display' | 'desk' | 'online' | 'grade') => {
-    setAction({ s, mode });
-    setPrice(Math.max(0.1, Math.round(singleValue(g, s) * (mode === 'display' || mode === 'desk' ? 1.1 : 1) * 100) / 100));
-  };
-  const tierOpen = (co: Company, id: string) => isUnlocked(g, `grade:${co}`) && isUnlocked(g, `tier:${co}:${id}`);
-  const pickCompany = (co: Company) => { setCompany(co); setTier((COMPANIES[co].tiers.filter((x) => tierOpen(co, x.id)).pop() ?? COMPANIES[co].tiers[0]).id); };
+  const pickCompany = (co: Company) => { setCompany(co); setTier(COMPANIES[co].tiers[1].id); };
   const t = COMPANIES[company].tiers.find((x) => x.id === tier) ?? COMPANIES[company].tiers[1];
   return (
     <Modal title={c.name} onClose={close}>
@@ -166,50 +213,30 @@ export function CardModal() {
           {s.slab && <div className="copy-slab"><Slab s={{ ...s, slab: s.slab }} small /></div>}
           <div><b>{label}</b><div className="muted small">worth {fmt(singleValue(g, s))}</div></div>
           <div className="row wrap">
-            {s.slab && slabDeskSlots(g) > 0 && <Button small kind="gold" onClick={() => begin(s, 'desk')} disabled={g.slabDesk.length >= slabDeskSlots(g)}>Put on slab desk</Button>}
-            <Button small kind="primary" onClick={() => begin(s, 'display')} disabled={g.display.length >= displaySlots(g)}>Put in display case</Button>
-            <Button small disabled={!isUnlocked(g, 'online')} onClick={() => begin(s, 'online')}>{isUnlocked(g, 'online') ? 'Sell online' : `Sell online · Lv ${unlockLevel('online')}`}</Button>
-            {!s.slab && <Button small kind="gold" disabled={!isUnlocked(g, 'grade:PSA')} onClick={() => { pickCompany('PSA'); begin(s, 'grade'); }}>{isUnlocked(g, 'grade:PSA') ? 'Grade it' : `Grade · Lv ${unlockLevel('grade:PSA')}`}</Button>}
+            <Button small kind="primary" onClick={() => setListing({ kind: 'single', s })}>Sell online</Button>
+            {!s.slab && <Button small kind="gold" onClick={() => { pickCompany('PSA'); setAction({ s, mode: 'grade' }); }}>Grade it</Button>}
             <Button small kind="ghost" onClick={() => {
-              const v = act((st) => sellToBuylist(st, s));
-              if (v > 0) useStore.getState().say(`Sold to a buylist for ${fmt(v)}.`);
-            }}>Sell now {fmt(singleValue(g, s) * BUYLIST_RATE)}</Button>
+              const v = act((st) => sellToBuylist(st, { kind: 'single', s }));
+              if (v > 0) useStore.getState().say(`Sold to a store buylist for ${fmt(v)}.`);
+            }}>Store buylist {fmt(singleValue(g, s) * BUYLIST_RATE)}</Button>
           </div>
         </div>
       ))}
-      {action && action.mode !== 'grade' && (
-        <div className="action-box">
-          <b>{action.mode === 'desk' ? 'Put it on your slab desk' : action.mode === 'display' ? 'Put it in your display case' : 'List it on the online marketplace'}</b>
-          <span>Your price <Pct price={price} value={singleValue(g, action.s)} /></span>
-          <PriceInput value={price} onChange={setPrice} />
-          <p className="muted small">
-            Market {fmt(singleValue(g, action.s))}.{' '}
-            {action.mode === 'online' ? `Sells in a day or two near market; fees ${Math.round(ONLINE_FEE * 100)}% (you get ${fmt(price * (1 - ONLINE_FEE))}).` : action.mode === 'desk' ? 'Collectors pay 8% more for slabs on the slab desk.' : 'Customers who come in pay 0.85–1.35× market.'}
-          </p>
-          <div className="row">
-            <Button kind="primary" onClick={() => {
-              const ok = tryAct((st) => (action.mode === 'desk' ? listOnDesk(st, action.s, price) : action.mode === 'display' ? listInDisplay(st, action.s, price) : listOnline(st, action.s, price)), action.mode === 'desk' ? 'On the slab desk.' : action.mode === 'display' ? 'In the display case.' : 'Listed online.');
-              if (ok) setAction(null);
-            }}>Confirm</Button>
-            <Button kind="ghost" onClick={() => setAction(null)}>Cancel</Button>
-          </div>
-        </div>
-      )}
       {action && action.mode === 'grade' && (
         <div className="action-box">
           <b>Send for grading</b>
           <div className="companies">
             {(['PSA', 'BGS'] as Company[]).map((co) => (
-              <button key={co} className={`co ${co.toLowerCase()}${co === company ? ' on' : ''}`} disabled={!isUnlocked(g, `grade:${co}`)} onClick={() => pickCompany(co)}>
-                <b>{co === 'PSA' ? 'PSA' : 'BECKETT'}</b><span>{isUnlocked(g, `grade:${co}`) ? COMPANIES[co].full : `🔒 Level ${unlockLevel(`grade:${co}`)}`}</span>
+              <button key={co} className={`co ${co.toLowerCase()}${co === company ? ' on' : ''}`} onClick={() => pickCompany(co)}>
+                <b>{co === 'PSA' ? 'PSA' : 'BECKETT'}</b><span>{COMPANIES[co].full}</span>
               </button>
             ))}
           </div>
           <p className="muted small">{COMPANIES[company].blurb}</p>
           <div className="tiers">
             {COMPANIES[company].tiers.map((x) => (
-              <button key={x.id} className={x.id === t.id ? 'on' : ''} disabled={!tierOpen(company, x.id)} onClick={() => setTier(x.id)}>
-                <b>{x.name}</b><span>{tierOpen(company, x.id) ? `${fmt(x.fee)} · ${x.days} day${x.days > 1 ? 's' : ''}` : `🔒 Level ${unlockLevel(`tier:${company}:${x.id}`)}`}</span>
+              <button key={x.id} className={x.id === t.id ? 'on' : ''} onClick={() => setTier(x.id)}>
+                <b>{x.name}</b><span>{`${fmt(x.fee)} · ${x.days} day${x.days > 1 ? 's' : ''}`}</span>
               </button>
             ))}
           </div>
@@ -220,6 +247,7 @@ export function CardModal() {
           </div>
         </div>
       )}
+      {listing && <ListSheet item={listing} onClose={() => setListing(null)} />}
     </Modal>
   );
 }

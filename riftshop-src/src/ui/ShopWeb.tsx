@@ -1,0 +1,281 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { CARD_BY_ID, CARDS, SET_IDS, SETS, type SetId } from '../data/cards';
+import { DAY_HOURS, fmt, productValue, rawValue, sealedValue } from '../game/economy';
+import { preorder, preorderLimit, preorderPrice, preordered } from '../game/events';
+import {
+  SELLER_BY_ID, addToCart, bestSingleDeals, cartTotal, checkout, inCart, productName, removeFromCart, sealedOffers, shippingFor, singleOffers,
+  type Seller, type WebOffer,
+} from '../game/market';
+import { tier } from '../game/reputation';
+import type { Product, SealedKind } from '../game/types';
+import { act, tryAct, useStore } from '../store';
+import { CardImage } from './CardImage';
+import { Button, Modal, Pct } from './common';
+import { VaultsSection } from './ExtrasUI';
+import { ProductImage, Slab } from './visuals';
+
+type Page = 'sealed' | 'singles' | 'vaults' | 'orders';
+const KINDS: SealedKind[] = ['pack', 'box', 'case'];
+const TYPE_BADGE: Record<Seller['type'], string> = { store: '🏪 Store', reseller: '💼 Reseller', private: '👤 Private', b2b: '🏭 B2B' };
+
+export function ProductThumb({ p }: { p: Product }) {
+  if (p.kind === 'sealed') return <ProductImage set={p.set} kind={p.sealed} />;
+  if (p.grade) return <Slab s={{ uid: 0, cardId: p.cardId, foil: p.foil, slab: { ...p.grade, cert: 0, sub: p.grade.company === 'BGS' ? { centering: p.grade.grade, corners: p.grade.grade, edges: p.grade.grade, surface: p.grade.grade } : undefined } }} small />;
+  return <CardImage id={p.cardId} foil={p.foil} thumb />;
+}
+
+/** The marketplace website: everything for sale from stores, resellers, private sellers and wholesalers. */
+export function ShopScreen() {
+  const g = useStore((s) => s.g);
+  useStore((s) => s.rev);
+  const [page, setPage] = useState<Page>('sealed');
+  const [cartOpen, setCartOpen] = useState(false);
+  const count = g.cart.reduce((n, l) => n + l.qty, 0);
+  const shipping = g.orders.filter((o) => o.status === 'shipping').length;
+  return (
+    <div className="screen web">
+      <div className="web-bar">
+        <b className="web-logo">🛒 RiftMarket</b>
+        <button className="cart-btn" onClick={() => setCartOpen(true)}>🛍️ Cart{count ? <i>{count}</i> : null}</button>
+      </div>
+      <div className="web-tabs">
+        {(['sealed', 'singles', 'vaults', 'orders'] as Page[]).map((p) => (
+          <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>
+            {p === 'sealed' ? 'Sealed' : p === 'singles' ? 'Singles & slabs' : p === 'vaults' ? 'Vaults' : `Orders${shipping ? ` (${shipping})` : ''}`}
+          </button>
+        ))}
+      </div>
+      <PreorderBanner />
+      {page === 'sealed' && <SealedBrowse />}
+      {page === 'singles' && <SinglesBrowse />}
+      {page === 'vaults' && <VaultsSection />}
+      {page === 'orders' && <Orders />}
+      {cartOpen && <Cart onClose={() => setCartOpen(false)} />}
+    </div>
+  );
+}
+
+function PreorderBanner() {
+  const g = useStore((s) => s.g);
+  const r = g.release;
+  if (!r || r.day <= g.day) return null;
+  const left = preorderLimit(g) - preordered(g);
+  return (
+    <div className="preorder">
+      <div className="row between"><b>📦 Pre-order: {SETS[r.set].name} restock</b><span className="muted small">arrives day {r.day}</span></div>
+      <span className="muted small">Riftside Games takes pre-orders just under MSRP. Prices usually jump on launch day. Your limit: {preorderLimit(g)} boxes ({tier(g).name}).</span>
+      <div className="row">
+        <Button kind="primary" small disabled={left < 1 || g.cash < preorderPrice(r.set, 'box')} onClick={() => tryAct((s) => preorder(s, 'box'), 'Pre-ordered a box!')}>Box · {fmt(preorderPrice(r.set, 'box'))}</Button>
+        <Button small disabled={left < 6 || g.cash < preorderPrice(r.set, 'case')} onClick={() => tryAct((s) => preorder(s, 'case'), 'Pre-ordered a case!')}>Case · {fmt(preorderPrice(r.set, 'case'))}</Button>
+        <span className="muted small">{preordered(g)}/{preorderLimit(g)} ordered</span>
+      </div>
+    </div>
+  );
+}
+
+function SealedBrowse() {
+  const g = useStore((s) => s.g);
+  const [set, setSet] = useState<SetId>('VEN');
+  const [open, setOpen] = useState<{ set: SetId; kind: SealedKind } | null>(null);
+  return (
+    <>
+      <div className="set-tabs">
+        {SET_IDS.slice().reverse().map((s) => <button key={s} className={s === set ? 'on' : ''} onClick={() => setSet(s)}>{SETS[s].name}</button>)}
+      </div>
+      <div className="web-list">
+        {KINDS.map((kind) => {
+          const all = sealedOffers(g, set, kind);
+          const offers = all.filter((o) => o.seller.type !== 'b2b' || tier(g).b2b);
+          const b2b = all.find((o) => o.seller.type === 'b2b' && !tier(g).b2b);
+          const mkt = sealedValue(g, set, kind);
+          return (
+            <button key={kind} className="web-item" onClick={() => setOpen({ set, kind })}>
+              <div className="web-thumb"><ProductImage set={set} kind={kind} /></div>
+              <div className="web-info">
+                <b>{SETS[set].name} {kind === 'pack' ? 'Booster Pack' : kind === 'box' ? 'Booster Display (24 packs)' : 'Booster Case (6 displays)'}</b>
+                <span className="muted small">Market {fmt(mkt)} · MSRP {fmt(kind === 'pack' ? SETS[set].msrpPack : kind === 'box' ? SETS[set].msrpBox : SETS[set].msrpBox * 6)}</span>
+                {offers.length ? <span className="small">from <b>{fmt(offers[0].price)}</b> <Pct price={offers[0].price} value={mkt} /> · {offers.length} offer{offers.length > 1 ? 's' : ''}</span> : <span className="small down">Sold out everywhere today</span>}
+                {b2b && <span className="muted small">🔒 wholesale {fmt(b2b.price)} for Pro sellers</span>}
+              </div>
+              <span className="chev">›</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="muted small">Stock and prices change every day. Wholesalers (B2B) are cheapest but need Pro seller status and big orders.</p>
+      {open && <OffersSheet title={`${SETS[open.set].name} ${open.kind}`} offers={sealedOffers(g, open.set, open.kind)} market={sealedValue(g, open.set, open.kind)} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+function SinglesBrowse() {
+  const g = useStore((s) => s.g);
+  const [q, setQ] = useState('');
+  const [card, setCard] = useState<string | null>(null);
+  const deals = useMemo(() => bestSingleDeals(g, 3, 24), [g.day]); // eslint-disable-line react-hooks/exhaustive-deps
+  const query = q.trim().toLowerCase();
+  const results = query.length >= 2 ? CARDS.filter((c) => c.name.toLowerCase().includes(query) || c.code.toLowerCase().includes(query)).slice(0, 40) : [];
+  const row = (cardId: string, foil: boolean, from?: number) => {
+    const c = CARD_BY_ID[cardId];
+    const mkt = rawValue(g, cardId, foil);
+    return (
+      <button key={cardId + foil} className="web-item" onClick={() => setCard(cardId)}>
+        <div className="web-thumb card"><CardImage id={cardId} foil={foil} thumb /></div>
+        <div className="web-info">
+          <b>{c.name}</b>
+          <span className="muted small">{SETS[c.set].name} · {c.code} · {c.kind === 'std' ? c.rarity : c.kind === 'alt' ? 'Alt art' : c.kind === 'over' ? 'Overnumbered' : 'Signed'}</span>
+          <span className="small">Market {fmt(mkt)}{from !== undefined && <> · from <b>{fmt(from)}</b> <Pct price={from} value={mkt} /></>}</span>
+        </div>
+        <span className="chev">›</span>
+      </button>
+    );
+  };
+  return (
+    <>
+      <input className="search" type="search" placeholder="Search a card name or code…" value={q} onChange={(e) => setQ(e.target.value)} />
+      {query.length >= 2 ? (
+        <div className="web-list">
+          {results.map((c) => row(c.id, c.kind !== 'std'))}
+          {!results.length && <p className="muted small">No cards match.</p>}
+        </div>
+      ) : (
+        <>
+          <h3 className="build-h">🔥 Under market today</h3>
+          <div className="web-list">{deals.map((o) => o.product.kind === 'single' && row(o.product.cardId, o.product.foil, o.price))}</div>
+        </>
+      )}
+      {card && <CardOffers cardId={card} onClose={() => setCard(null)} />}
+    </>
+  );
+}
+
+function CardOffers({ cardId, onClose }: { cardId: string; onClose: () => void }) {
+  const g = useStore((s) => s.g);
+  const c = CARD_BY_ID[cardId];
+  const [foil, setFoil] = useState(c.kind !== 'std');
+  return (
+    <OffersSheet title={c.name} offers={singleOffers(g, cardId, foil)} market={rawValue(g, cardId, foil)} onClose={onClose}
+      top={c.kind === 'std' ? (
+        <div className="seg">{[false, true].map((f) => <button key={String(f)} className={f === foil ? 'on' : ''} onClick={() => setFoil(f)}>{f ? 'Foil' : 'Regular'} · {fmt(rawValue(g, cardId, f))}</button>)}</div>
+      ) : undefined} />
+  );
+}
+
+function OffersSheet({ title, offers, market, onClose, top }: { title: string; offers: WebOffer[]; market: number; onClose: () => void; top?: ReactNode }) {
+  const g = useStore((s) => s.g);
+  useStore((s) => s.rev);
+  const [qty, setQty] = useState<Record<string, number>>({});
+  return (
+    <Modal title={title} onClose={onClose}>
+      {top}
+      {!offers.length && <p className="muted">Nobody is selling this today. Check back tomorrow.</p>}
+      <div className="offers">
+        {offers.map((o, i) => {
+          const key = `${o.seller.id}-${i}`;
+          const n = qty[key] ?? (o.seller.minBoxes && o.product.kind === 'sealed' && o.product.sealed === 'box' ? o.seller.minBoxes : 1);
+          const left = o.stock - inCart(g, o.seller.id, o.product);
+          const v = productValue(g, o.product);
+          const locked = o.seller.type === 'b2b' && !tier(g).b2b;
+          return (
+            <div key={key} className={`offer${locked ? ' locked' : ''}`}>
+              <div className="offer-thumb"><ProductThumb p={o.product} /></div>
+              <div className="offer-info">
+                <b>{o.seller.name} <span className="badge">{TYPE_BADGE[o.seller.type]}</span></b>
+                <span className="muted small">{o.seller.rating}% · {o.seller.sales.toLocaleString('en-US')} sales · ships in {o.seller.days[0]}–{o.seller.days[1]} days · {o.seller.ship ? `${fmt(o.seller.ship)} shipping` : 'free shipping'}{o.seller.freeShip ? ` (free over ${fmt(o.seller.freeShip)})` : ''}</span>
+                {o.product.kind === 'single' && o.product.grade && <span className="small">{productName(o.product)}</span>}
+                <span className="small"><b className="offer-price">{fmt(o.price)}</b> <Pct price={o.price} value={o.product.kind === 'single' && o.product.grade ? v : market} /> · {left} in stock{o.seller.minBoxes ? ` · min ${o.seller.minBoxes} boxes` : ''}</span>
+                {locked ? <span className="locked-note">🔒 Business account needed (Pro seller)</span> : (
+                  <div className="row">
+                    {o.stock > 1 && (
+                      <div className="stepper small">
+                        <button onClick={() => setQty({ ...qty, [key]: Math.max(1, n - 1) })}>−</button>
+                        <b>{n}</b>
+                        <button onClick={() => setQty({ ...qty, [key]: Math.min(left, n + 1) })}>+</button>
+                      </div>
+                    )}
+                    <Button kind="primary" small disabled={left < 1} onClick={() => tryAct((s) => addToCart(s, o, Math.min(n, left)), 'Added to cart.')}>{left < 1 ? 'In cart' : `Add · ${fmt(o.price * Math.min(n, Math.max(1, left)))}`}</Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <RiskNote offers={offers} />
+    </Modal>
+  );
+}
+
+function RiskNote({ offers }: { offers: WebOffer[] }) {
+  return offers.some((o) => o.seller.type === 'private' && o.seller.rating < 95) ? <p className="muted small">⚠️ Low-rated private sellers are cheap for a reason: packages sometimes never arrive.</p> : null;
+}
+
+function Cart({ onClose }: { onClose: () => void }) {
+  const g = useStore((s) => s.g);
+  useStore((s) => s.rev);
+  const t = cartTotal(g);
+  return (
+    <Modal title="🛍️ Your cart" onClose={onClose} footer={g.cart.length ? (
+      <Button kind="primary" wide disabled={g.cash < t.total} onClick={() => { if (tryAct(checkout, 'Order placed! Track it under Orders.')) onClose(); }}>
+        {g.cash < t.total ? `Not enough cash (${fmt(t.total)})` : `Pay ${fmt(t.total)}`}
+      </Button>
+    ) : undefined}>
+      {!g.cart.length && <p className="muted">Your cart is empty.</p>}
+      {Object.entries(t.bySeller).map(([id, lines]) => {
+        const s = SELLER_BY_ID[id];
+        const ship = shippingFor(id, lines);
+        return (
+          <div key={id} className="cart-group">
+            <b>{s.name} <span className="badge">{TYPE_BADGE[s.type]}</span></b>
+            {lines.map((l) => (
+              <div key={productName(l.product)} className="cart-line">
+                <div className="offer-thumb small"><ProductThumb p={l.product} /></div>
+                <span>{productName(l.product, l.qty)}</span>
+                <b>{fmt(l.price * l.qty)}</b>
+                <button className="x small" onClick={() => act((st) => removeFromCart(st, st.cart.indexOf(l)))}>✕</button>
+              </div>
+            ))}
+            <div className="row between small muted"><span>Shipping · {s.days[0]}–{s.days[1]} days</span><span>{ship ? fmt(ship) : 'free'}</span></div>
+          </div>
+        );
+      })}
+      {g.cart.length > 0 && (
+        <div className="price-help">
+          <div><span>Items</span><b>{fmt(t.items)}</b></div>
+          <div><span>Shipping</span><b>{fmt(t.shipping)}</b></div>
+          <div><span>Total</span><b>{fmt(t.total)}</b></div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function Orders() {
+  const g = useStore((s) => s.g);
+  if (!g.orders.length && !g.preorders.length) return <p className="muted small">No orders yet. Buy something and it shows up here while it's on the way.</p>;
+  const status = (o: (typeof g.orders)[number]) => {
+    if (o.status === 'shipping') {
+      const d = (o.arriveAt - g.hours) / DAY_HOURS;
+      return d < 0.5 ? 'arriving today' : `arrives in ~${Math.ceil(d)} day${Math.ceil(d) > 1 ? 's' : ''}`;
+    }
+    return o.status === 'delivered' ? '✅ delivered' : o.status === 'lost' ? '📭 missing — case open' : o.status === 'refunded' ? '💰 refunded' : '❌ lost';
+  };
+  return (
+    <div className="web-list">
+      {g.preorders.length > 0 && g.release && (
+        <div className="order">
+          <b>Riftside Games · pre-order</b>
+          <span className="small">{g.preorders.map((p) => `${p.qty}× ${SETS[p.set].name} ${p.sealed}`).join(', ')}</span>
+          <span className="muted small">arrives on launch day (day {g.release.day})</span>
+        </div>
+      )}
+      {g.orders.map((o) => (
+        <div key={o.id} className={`order ${o.status}`}>
+          <div className="row between"><b>{SELLER_BY_ID[o.sellerId].name}</b><span className="small">{fmt(o.paid)}</span></div>
+          <span className="small">{o.lines.map((l) => productName(l.product, l.qty)).join(', ')}</span>
+          <span className="muted small">{status(o)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}

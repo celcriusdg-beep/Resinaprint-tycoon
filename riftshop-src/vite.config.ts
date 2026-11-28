@@ -14,9 +14,9 @@ export default defineConfig({
       injectRegister: 'auto',
       includeAssets: ['icons/*.png', 'favicon.svg'],
       manifest: {
-        name: 'Rift Shop',
-        short_name: 'Rift Shop',
-        description: 'Run a Riftbound card shop.',
+        name: 'Rift Trader',
+        short_name: 'Rift Trader',
+        description: 'Buy, sell and trade Riftbound cards.',
         start_url: './',
         scope: './',
         display: 'standalone',

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useStore } from '../store';
+import { act, useStore } from '../store';
 import { fmt } from '../game/economy';
 import { vsMarket } from '../game/extras';
 
@@ -92,5 +92,53 @@ export function PriceTag({ price, value }: { price: number; value: number }) {
       {fmt(price)}
       {m.text && <i>{m.text}</i>}
     </span>
+  );
+}
+
+/** A row of choice chips. */
+export function Chips({ label, value, options, fmt: f, onPick }: { label: string; value: number; options: number[]; fmt: (v: number) => string; onPick: (v: number) => void }) {
+  return (
+    <div className="chips-row">
+      <span className="muted small">{label}</span>
+      <div className="chips">{options.map((o) => <button key={o} className={o === value ? 'on' : ''} onClick={() => onPick(o)}>{f(o)}</button>)}</div>
+    </div>
+  );
+}
+
+/** One popup at a time for news, launches and results. */
+export function NoticePopup() {
+  const g = useStore((s) => s.g);
+  const n = g.notices[0];
+  if (!n) return null;
+  const close = () => act((s) => { s.notices.shift(); });
+  return (
+    <Modal title="" onClose={close} footer={<Button kind="primary" wide onClick={close}>{g.notices.length > 1 ? 'Next' : 'OK'}</Button>}>
+      <div className="levelup">
+        <div className="notice-icon">{n.icon}</div>
+        <b className="levelup-title">{n.title}</b>
+        <span className="notice-text">{n.text}</span>
+      </div>
+    </Modal>
+  );
+}
+
+/** Simple line chart of net worth per day. */
+export function WorthChart({ points }: { points: { day: number; v: number }[] }) {
+  if (points.length < 2) return <p className="muted small">The graph fills in as the days go by.</p>;
+  const W = 320, H = 110, P = 6;
+  const min = Math.min(...points.map((p) => p.v)), max = Math.max(...points.map((p) => p.v));
+  const span = Math.max(1, max - min);
+  const x = (i: number) => P + (i / (points.length - 1)) * (W - 2 * P);
+  const y = (v: number) => H - P - ((v - min) / span) * (H - 2 * P);
+  const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const up = points[points.length - 1].v >= points[0].v;
+  return (
+    <div className="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <path d={`${d} L${x(points.length - 1)},${H} L${x(0)},${H} Z`} className={`area${up ? '' : ' down'}`} />
+        <path d={d} className={`line${up ? '' : ' down'}`} />
+      </svg>
+      <div className="chart-axis"><span>Day {points[0].day}</span><span>{fmt(min)} – {fmt(max)}</span><span>Day {points[points.length - 1].day}</span></div>
+    </div>
   );
 }

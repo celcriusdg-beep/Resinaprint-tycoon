@@ -30,7 +30,7 @@ export function listBackups(): Backup[] {
 function addBackup(data: string, label: string): void {
   try {
     let info = { level: 0, cash: 0, day: 0 };
-    try { const p = JSON.parse(data); info = { level: p.level ?? 1, cash: p.cash ?? 0, day: p.day ?? 1 }; } catch { /* broken save: keep it as is */ }
+    try { const p = JSON.parse(data); info = { level: p.level ?? 0, cash: p.cash ?? 0, day: p.day ?? 1 }; } catch { /* broken save: keep it as is */ }
     const list = listBackups().filter((b) => b.data !== data);
     list.unshift({ at: Date.now(), label, ...info, data });
     // Keep the newest few, and never more than ~1.5 MB.
@@ -46,7 +46,7 @@ let lastSavedAt = 0;
 let suspended = false;
 export let loadProblem: string | null = null;
 
-export type Tab = 'shop' | 'stock' | 'binder' | 'market' | 'grading' | 'goals';
+export type Tab = 'home' | 'shop' | 'stash' | 'binder' | 'sell' | 'trade';
 
 export interface Opening {
   set: SetId;
@@ -81,6 +81,13 @@ function load(): { g: GameState; away: number } {
   try {
     const parsed = JSON.parse(raw);
     if (!(parsed.version <= SAVE_VERSION)) throw new Error('save from a newer version');
+    if (parsed.version < 10) {
+      // The card-shop version: the game is now about trading, so it starts fresh. The old save stays in Backups.
+      addBackup(raw, 'Card shop save (old version)');
+      const g = newGame();
+      g.notices.push({ icon: '🔄', title: 'Welcome to Rift Trader', text: 'The game changed from running a shop to trading on your own, so you start fresh. Your old shop save is kept under Backups at the bottom of the page.' });
+      return { g, away: 0 };
+    }
     if (parsed.version < SAVE_VERSION) addBackup(raw, 'Before update');
     else if (!listBackups().some((b) => Date.now() - b.at < 20 * 60_000)) addBackup(raw, 'Auto');
     lastSavedAt = parsed.savedAt ?? 0;
@@ -102,7 +109,7 @@ const initial = load();
 export const useStore = create<Store>((set) => ({
   g: initial.g,
   rev: 0,
-  tab: 'shop',
+  tab: 'home',
   cardId: null,
   opening: null,
   toast: null,
@@ -203,7 +210,7 @@ export function resetGame(): void {
   if (cur) addBackup(cur, 'Before start over');
   localStorage.removeItem(KEY);
   lastSavedAt = 0;
-  useStore.setState({ g: newGame(), rev: 0, tab: 'shop', cardId: null, opening: null });
+  useStore.setState({ g: newGame(), rev: 0, tab: 'home', cardId: null, opening: null });
 }
 
 let last = performance.now();

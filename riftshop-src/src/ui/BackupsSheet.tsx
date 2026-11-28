@@ -1,18 +1,14 @@
 import { useState } from 'react';
 import { fmt } from '../game/economy';
-import { MAX_LEVEL } from '../game/progression';
-import { act, exportSave, listBackups, restoreSave, useStore } from '../store';
+import { exportSave, listBackups, restoreSave, useStore } from '../store';
 import { Button, Modal } from './common';
 
 /** Backups kept on this phone, export/import, and putting lost progress back. */
 export function BackupsSheet({ onClose }: { onClose: () => void }) {
   const say = useStore((s) => s.say);
-  const g = useStore((s) => s.g);
   const backups = listBackups();
   const [importing, setImporting] = useState(false);
   const [text, setText] = useState('');
-  const [level, setLevel] = useState(g.level);
-  const [cash, setCash] = useState(Math.round(g.cash));
   const restore = (data: string) => {
     if (!confirm('Load this save? Your current game is backed up first.')) return;
     const err = restoreSave(data);
@@ -38,7 +34,7 @@ export function BackupsSheet({ onClose }: { onClose: () => void }) {
           <div key={b.at + b.label} className="backup-row">
             <div>
               <b>{b.label}</b>
-              <span className="muted small">{new Date(b.at).toLocaleString()} · {b.level ? `level ${b.level} · ${fmt(b.cash)} · day ${b.day}` : 'unreadable'}</span>
+              <span className="muted small">{new Date(b.at).toLocaleString()} · {b.day ? `${b.level ? `shop level ${b.level} · ` : ''}${fmt(b.cash)} · day ${b.day}` : 'unreadable'}</span>
             </div>
             <Button small onClick={() => restore(b.data)}>Restore</Button>
           </div>
@@ -57,18 +53,6 @@ export function BackupsSheet({ onClose }: { onClose: () => void }) {
         </div>
       )}
 
-      <h3 className="build-h">Lost progress?</h3>
-      <p className="muted small">If a save got lost before backups existed, set your level and cash back to what you had.</p>
-      <div className="recover">
-        <label>Level <input inputMode="numeric" value={level} onChange={(e) => setLevel(Math.max(1, Math.min(MAX_LEVEL, parseInt(e.target.value) || 1)))} /></label>
-        <label>Cash $ <input inputMode="numeric" value={cash} onChange={(e) => setCash(Math.max(0, parseInt(e.target.value) || 0))} /></label>
-        <Button kind="gold" small onClick={() => {
-          if (!confirm(`Set level ${level} and ${fmt(cash)} cash?`)) return;
-          act((s) => { s.level = level; s.xp = 0; s.levelUps = []; s.cash = cash; s.bestWorth = Math.max(s.bestWorth, cash); });
-          say('Progress restored.');
-          onClose();
-        }}>Set</Button>
-      </div>
     </Modal>
   );
 }

@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { CARD_BY_ID, CARDS, SET_IDS, SETS } from '../src/data/cards';
 import { openPack } from '../src/game/packs';
 import { mulberry32, setRandom } from '../src/game/rng';
-import { SAVE_VERSION, addCard, advance, listOnDesk, buySealed, endOfDay, fillRequest, newRequest, listInDisplay, migrate, newGame, openSealed, sellBulk, sendToGrading, shelveSealed } from '../src/game/sim';
+import { SAVE_VERSION, addCard, advance, endOfDay, netWorth, newGame, openSealed, sendToGrading } from '../src/game/sim';
 import { rollGrade, slabMult } from '../src/game/grading';
-import { buyFurniture, buyRack, displaySlots, slabDeskSlots, floorSize, floorUsed, sellFurniture, shelfSlots, storageCap, storageUsed, upgradeFurniture } from '../src/game/shop';
 import { openVault, packBattle, startRaffle, vsMarket } from '../src/game/extras';
-import { EVENTS, hire, hostTournament, preorder, preorderLimit, seats } from '../src/game/events';
-import { MILESTONES, addXp, claimGoal, claimMilestone, goalProgress, isUnlocked, milestoneState, netWorth, xpForLevel } from '../src/game/progression';
-import { rawValue, sealedValue, singleValue, wholesale } from '../src/game/economy';
+import { EVENTS, preorder } from '../src/game/events';
+import { rawValue, sealedValue } from '../src/game/economy';
+import { addToCart, cartTotal, checkout, sealedOffers, singleOffers, wholesale } from '../src/game/market';
+import { counterOffer, listItem, unlist } from '../src/game/selling';
+import { STYLES, acceptCounter, acceptTradeOffer, checkTrade, newTradeOffers, proposeTrade } from '../src/game/trading';
+import { acceptVisitor, counterVisitor, currentVisitor, leaveMeetup, meetupToday, passVisitor, startMeetup } from '../src/game/meetups';
+import { tier } from '../src/game/reputation';
+import type { Trader, TraderStyle } from '../src/game/types';
 
 describe('booster packs', () => {
   it('follow the published structure and odds', () => {
@@ -40,58 +44,14 @@ describe('booster packs', () => {
       expect(overs / boxes).toBeLessThan(0.5);
       // A box is worth opening on average, but not wildly more than buying it sealed.
       const ev = (valueSum / N) * 24;
-      console.log(set, 'box EV', ev.toFixed(0), 'box market', SETS[set].box, 'wholesale', wholesale(g, set, 'box'));
+      console.log(set, 'box EV', ev.toFixed(0), 'box market', SETS[set].box, 'wholesale', wholesale(g, set, 'box').toFixed(0));
       expect(ev).toBeGreaterThan(SETS[set].box * 0.25);
       expect(ev).toBeLessThan(SETS[set].box * 3);
     }
   });
 });
 
-describe('the shop', () => {
-  it('only sells what you put on the shelf, at your price', () => {
-    setRandom(mulberry32(3));
-    const g = newGame();
-    g.cash = 5_000;
-    advance(g, 6);
-    expect(g.stats.sales).toBe(0); // nothing listed, nothing sold
-    expect(buySealed(g, 'VEN', 'box', 2)).toBeNull();
-    openSealed(g, 'VEN', 'box');
-    expect(g.sealed['VEN:pack']).toBe(12 + 24);
-    const v = sealedValue(g, 'VEN', 'pack');
-    expect(shelveSealed(g, 'VEN', 'pack', 30, v)).toBeNull();
-    expect(g.sealed['VEN:pack']).toBe(6);
-    advance(g, 12);
-    expect(g.stats.sales).toBeGreaterThan(5);
-    // Way overpriced: nobody buys.
-    const g2 = newGame();
-    shelveSealed(g2, 'VEN', 'pack', 12, v * 3);
-    advance(g2, 12);
-    expect(g2.stats.sales).toBe(0);
-    expect(g2.feed.some((f) => f.kind === 'leave')).toBe(true);
-  });
-
-  it('grades with PSA and Beckett and slabs the card', () => {
-    setRandom(mulberry32(11));
-    const g = newGame();
-    g.cash = 1_000;
-    expect(sendToGrading(g, { uid: 0, cardId: CARDS[0].id, foil: false }, 'PSA', 'value')).toMatch(/level/i);
-    g.level = 12;
-    openSealed(g, 'VEN', 'pack');
-    const ids = Object.keys(g.cards);
-    const one = (i: number) => ({ uid: 0, cardId: ids[i], foil: g.cards[ids[i]][0] === 0 });
-    expect(sendToGrading(g, one(0), 'PSA', 'express')).toBeNull();
-    expect(sendToGrading(g, one(1), 'BGS', 'express')).toBeNull();
-    advance(g, 13);
-    expect(g.slabs.length).toBe(2);
-    expect(g.reveals.length).toBe(2);
-    const psa = g.slabs.find((x) => x.slab!.company === 'PSA')!;
-    const bgs = g.slabs.find((x) => x.slab!.company === 'BGS')!;
-    expect(Number.isInteger(psa.slab!.grade)).toBe(true);
-    expect(bgs.slab!.sub).toBeDefined();
-    expect(listInDisplay(g, psa, 99)).toBeNull();
-    expect(g.display[0].slab).toBeDefined();
-  });
-
+describe('grading', () => {
   it('Beckett overall grades follow the subgrades', () => {
     setRandom(mulberry32(5));
     let black = 0;
@@ -114,325 +74,12 @@ describe('the shop', () => {
     expect(black).toBeLessThanOrEqual(40_000);
   });
 
-  it('migrates a version 1 save', () => {
-    const g = migrate({ version: 1, cash: 42, cards: { [CARDS[0].id]: [2, 0] }, graded: [{ uid: 5, cardId: CARDS[0].id, foil: false, grade: 9 }], markup: { pack: 1.1 } });
-    expect(g.version).toBe(SAVE_VERSION);
-    expect(g.cash).toBe(42);
-    expect(g.slabs[0].slab).toMatchObject({ company: 'PSA', grade: 9 });
-  });
-
-  it('sells bulk', () => {
-    setRandom(mulberry32(2));
-    const g = newGame();
-    for (let i = 0; i < 6; i++) openSealed(g, 'UNL', 'pack');
-    const r = sellBulk(g, 1, true);
-    expect(r.count).toBeGreaterThan(20);
-    expect(r.total).toBeGreaterThan(0);
-  });
 });
 
-describe('progression', () => {
-  it('levels up with XP and pays a reward', () => {
-    const g = newGame();
-    const cash = g.cash;
-    addXp(g, xpForLevel(1) + xpForLevel(2) + 5);
-    expect(g.level).toBe(3);
-    expect(g.xp).toBe(5);
-    expect(g.levelUps).toEqual([2, 3]);
-    expect(g.cash).toBeGreaterThan(cash);
-  });
-
-  it('gates sets, cases and grading by level', () => {
-    const g = newGame();
-    g.cash = 1e6;
-    expect(isUnlocked(g, 'set:VEN')).toBe(true);
-    expect(buySealed(g, 'OGN', 'box', 1)).toMatch(/level/i);
-    expect(buySealed(g, 'VEN', 'case', 1)).toMatch(/level/i);
-    g.level = 10;
-    expect(buySealed(g, 'OGN', 'box', 1)).toBeNull();
-    expect(buySealed(g, 'VEN', 'case', 1)).toBeNull();
-  });
-
-  it('has daily goals that can be claimed once', () => {
-    setRandom(mulberry32(9));
-    const g = newGame();
-    expect(g.goals).toHaveLength(3);
-    const goal = g.goals[0];
-    expect(claimGoal(g, goal.id)).not.toBeNull();
-    g.todayCounts[goal.counter] = goal.target;
-    expect(goalProgress(g, goal)).toBe(goal.target);
-    const cash = g.cash;
-    expect(claimGoal(g, goal.id)).toBeNull();
-    expect(g.cash).toBe(cash + goal.cash);
-    expect(claimGoal(g, goal.id)).not.toBeNull();
-  });
-
-  it('closes the day into the net-worth history and rolls new goals', () => {
-    setRandom(mulberry32(4));
-    const g = newGame();
-    const day = g.day;
-    endOfDay(g);
-    expect(g.day).toBe(day + 1);
-    expect(g.history).toHaveLength(1);
-    expect(g.history[0].worth).toBeCloseTo(netWorth(g).total, -2);
-    expect(g.goals.every((x) => !x.claimed)).toBe(true);
-  });
-
-  it('milestones become ready, then claimed', () => {
-    const g = newGame();
-    const m = MILESTONES.find((x) => x.id.startsWith('packs-opened'))!;
-    expect(milestoneState(g, m)).toBe('locked');
-    g.counts.packsOpened = 1e6;
-    expect(milestoneState(g, m)).toBe('ready');
-    expect(claimMilestone(g, m.id)).toBeNull();
-    expect(milestoneState(g, m)).toBe('claimed');
-  });
-
-  it('migrates a version 2 save with earned XP', () => {
-    const g = migrate({ version: 2, cash: 500, stats: { revenue: 20_000, packsOpened: 40, sales: 3 }, cards: {}, slabs: [] });
-    expect(g.version).toBe(SAVE_VERSION);
-    expect(g.level).toBeGreaterThan(3);
-    expect(g.goals).toHaveLength(3);
-  });
-});
-
-describe('building the shop', () => {
-  it('starts with a shelf and a case, and furniture adds space', () => {
-    const g = newGame();
-    g.cash = 10_000;
-    expect(shelfSlots(g)).toBe(3);
-    expect(displaySlots(g)).toBe(6);
-    expect(floorUsed(g)).toBe(2);
-    expect(buyFurniture(g, 'shelf')).toBeNull();
-    expect(shelfSlots(g)).toBe(6);
-    expect(upgradeFurniture(g, g.furniture[2].uid)).toBeNull();
-    expect(shelfSlots(g)).toBe(8);
-    expect(buyFurniture(g, 'table')).toMatch(/level/i); // play tables at level 2
-    g.level = 2;
-    expect(buyFurniture(g, 'table')).toMatch(/floor/i); // 1 tile left, a table needs 2
-    expect(buyFurniture(g, 'plant')).toBeNull();
-    expect(floorUsed(g)).toBe(floorSize(g));
-    expect(buyFurniture(g, 'plant')).toMatch(/floor/i);
-  });
-
-  it('will not sell a shelf that still holds product', () => {
-    const g = newGame();
-    expect(shelveSealed(g, 'VEN', 'pack', 2, 5)).toBeNull();
-    expect(sellFurniture(g, g.furniture.find((f) => f.type === 'shelf')!.uid)).toMatch(/shelves/i);
-  });
-
-  it('limits the back room', () => {
-    const g = newGame();
-    g.cash = 1e6;
-    g.level = 50;
-    expect(storageCap(g)).toBe(240);
-    expect(storageUsed(g)).toBe(18);
-    expect(buySealed(g, 'VEN', 'box', 8)).toBeNull();
-    g.bought = {};
-    expect(buySealed(g, 'VEN', 'box', 1)).toBeNull(); // 18 + 9 × 24 = 234
-    expect(buySealed(g, 'VEN', 'box', 1)).toMatch(/back room is full/i);
-    expect(buyRack(g)).toBeNull();
-    expect(buySealed(g, 'VEN', 'box', 1)).toBeNull();
-    expect(buyRack(g)).toMatch(/bigger shop/i);
-  });
-
-  it('fills card requests from the binder', () => {
-    setRandom(mulberry32(21));
-    const g = newGame();
-    const r = newRequest(g, 'player')!;
-    expect(r).toBeTruthy();
-    expect(r.pay).toBeGreaterThan(0);
-    expect(fillRequest(g, r.id)).toMatch(/don/i);
-    addCard(g, r.cardId, r.foil);
-    const cash = g.cash;
-    expect(fillRequest(g, r.id)).toBeNull();
-    expect(g.cash).toBeCloseTo(cash + r.pay, 5);
-    expect(g.requests).toHaveLength(0);
-    expect(g.counts.requestsFilled).toBe(1);
-  });
-
-  it('customers of every type show up and buy', () => {
-    setRandom(mulberry32(8));
-    const g = newGame();
-    g.level = 20;
-    g.shopLevel = 4;
-    g.cash = 1e6;
-    g.sealed = { 'VEN:pack': 200, 'VEN:box': 10 };
-    shelveSealed(g, 'VEN', 'pack', 200, sealedValue(g, 'VEN', 'pack'));
-    shelveSealed(g, 'VEN', 'box', 10, sealedValue(g, 'VEN', 'box'));
-    advance(g, 24);
-    const who = new Set(g.feed.map((f) => f.who).filter(Boolean));
-    expect(g.counts.packsSold).toBeGreaterThan(20);
-    expect(who.size).toBeGreaterThanOrEqual(3);
-  });
-
-  it('furnishes an old save with the space it had', () => {
-    const g = migrate({ version: 3, shopLevel: 3, level: 8, xp: 0, shelf: [], display: [], cards: {}, slabs: [], stats: { revenue: 0, packsOpened: 0, sales: 0 } });
-    expect(g.version).toBe(SAVE_VERSION);
-    expect(shelfSlots(g)).toBeGreaterThanOrEqual(8);
-    expect(displaySlots(g)).toBeGreaterThanOrEqual(24);
-    expect(floorUsed(g)).toBeLessThanOrEqual(floorSize(g));
-  });
-});
-
-describe('events, tournaments, releases and staff', () => {
-  it('runs a tournament at your tables and pays entry fees', () => {
-    setRandom(mulberry32(31));
-    const g = newGame();
-    g.level = 5;
-    g.cash = 10_000;
-    g.rep = 70;
-    expect(hostTournament(g, 'casual', 5, null)).toMatch(/table/i);
-    g.furniture = [{ uid: 990, type: 'table', tier: 3 }];
-    expect(seats(g)).toBe(18);
-    g.sealed['VEN:pack'] = 12;
-    expect(hostTournament(g, 'weekly', 10, { set: 'VEN', packs: 8 })).toBeNull();
-    expect(g.sealed['VEN:pack']).toBe(4);
-    expect(g.tournament!.day).toBe(g.day + 1);
-    const cash = g.cash;
-    advance(g, 24); // tomorrow, then its close
-    expect(g.tournament).toBeNull();
-    expect(g.counts.tournaments).toBe(1);
-    expect(g.counts.tournamentPlayers!).toBeGreaterThan(1);
-    expect(g.counts.tournamentPlayers!).toBeLessThanOrEqual(18);
-    expect(g.market.spike).not.toBeNull();
-    expect(g.notices.some((n) => n.title.includes('results'))).toBe(true);
-    expect(g.cash).not.toBe(cash);
-  });
-
-  it('opens pre-orders, delivers on launch day and hypes the set', () => {
-    setRandom(mulberry32(12));
-    const g = newGame();
-    g.cash = 50_000;
-    while (!g.release) endOfDay(g);
-    const r = g.release;
-    expect(preorder(g, 'box', 2)).toBeNull();
-    expect(preorder(g, 'box', preorderLimit(g, 'box'))).toMatch(/limit/i);
-    const before = g.sealed[`${r.set}:box`] ?? 0;
-    const price = sealedValue(g, r.set, 'box');
-    while (g.day < r.day) endOfDay(g);
-    expect(g.sealed[`${r.set}:box`]).toBe(before + 2);
-    expect(g.hype[r.set]).toBeGreaterThan(1.2);
-    expect(sealedValue(g, r.set, 'box')).toBeGreaterThan(price);
-  });
-
-  it('a stocker refills shelves and staff wages are paid', () => {
-    setRandom(mulberry32(14));
-    const g = newGame();
-    g.level = 20;
-    g.cash = 5_000;
-    g.sealed = { 'VEN:pack': 100 };
-    shelveSealed(g, 'VEN', 'pack', 2, 0.5);
-    expect(hire(g, 'stocker', true)).toBeNull();
-    advance(g, 6);
-    expect(g.shelf.length).toBe(1);
-    expect(g.counts.packsSold!).toBeGreaterThan(2);
-    const cash = g.cash;
-    endOfDay(g);
-    expect(cash - g.cash).toBeGreaterThanOrEqual(25 + 90); // rent + the stocker's wage
-  });
-
-  it('random events come up and some have lasting effects', () => {
-    setRandom(mulberry32(3));
-    const g = newGame();
-    const seen = new Set<string>();
-    for (let i = 0; i < 80; i++) { endOfDay(g); if (g.event) seen.add(g.event.id); }
-    expect(seen.size).toBeGreaterThan(3);
-    expect(EVENTS.length).toBeGreaterThan(8);
-  });
-});
-
-describe('singles seller', () => {
-  it('lists cards up to your limit at your markup, keeping one of each', () => {
-    const g = newGame();
-    g.level = 6;
-    const byPrice = (lo: number, hi: number) => CARDS.find((c) => c.kind === 'std' && c.price >= lo && c.price <= hi)!;
-    const cheap = byPrice(2, 4), mid = byPrice(8, 15), pricey = byPrice(25, 1e6);
-    addCard(g, cheap.id, false, 3);
-    addCard(g, mid.id, false, 2);
-    addCard(g, pricey.id, false, 2);
-    g.staffCfg.listMax = 20;
-    g.staffCfg.listMarkup = 0.95;
-    expect(hire(g, 'lister', true)).toBeNull(); // lists right away
-    const listed = g.display.map((l) => l.cardId);
-    expect(listed.filter((id) => id === cheap.id)).toHaveLength(2); // kept one
-    expect(listed.filter((id) => id === mid.id)).toHaveLength(1);
-    expect(listed).not.toContain(pricey.id); // over the limit
-    expect(g.display[0].cardId).toBe(mid.id); // most valuable first
-    expect(g.display[0].price).toBeCloseTo(rawValue(g, mid.id, false) * 0.95, 1);
-    expect(g.cards[cheap.id][0]).toBe(1);
-  });
-});
-
-describe('slab desk', () => {
-  it('holds only slabs, and collectors buy from it', () => {
-    setRandom(mulberry32(44));
-    const g = newGame();
-    g.level = 10;
-    g.shopLevel = 3;
-    g.cash = 10_000;
-    const card = CARDS.find((c) => c.kind === 'alt' && c.price > 10)!;
-    const slab = { uid: 777, cardId: card.id, foil: true, slab: { company: 'PSA' as const, grade: 9, cert: 1 } };
-    g.slabs.push(slab);
-    expect(listOnDesk(g, slab, 10)).toMatch(/slab desk first/i);
-    expect(buyFurniture(g, 'slabcase')).toBeNull();
-    expect(slabDeskSlots(g)).toBe(4);
-    addCard(g, card.id, true);
-    expect(listOnDesk(g, { uid: 0, cardId: card.id, foil: true }, 10)).toMatch(/only graded/i);
-    expect(listOnDesk(g, slab, singleValue(g, slab))).toBeNull();
-    expect(g.slabDesk).toHaveLength(1);
-    expect(g.slabs).toHaveLength(0);
-    for (let i = 0; i < 40 && g.slabDesk.length; i++) advance(g, 6);
-    expect(g.slabDesk).toHaveLength(0);
-    expect(g.feed.some((f) => f.kind === 'sale' && f.text.includes(card.name))).toBe(true);
-  });
-
-  it('serious collectors come in for expensive slabs, and a fair price sells within a few days', () => {
-    for (const seed of [1, 2, 3]) {
-      setRandom(mulberry32(seed));
-      const g = newGame();
-      g.level = 11;
-      g.furniture = [{ uid: 1, type: 'case', tier: 1 }, { uid: 2, type: 'slabcase', tier: 1 }];
-      const sig = CARDS.filter((c) => c.kind === 'sig').sort((a, b) => b.price - a.price)[3];
-      const l = { uid: 9, cardId: sig.id, foil: true, slab: { company: 'BGS' as const, grade: 8.5, cert: 1 } };
-      expect(singleValue(g, l)).toBeGreaterThan(1000);
-      g.slabDesk.push({ ...l, price: Math.round(singleValue(g, l)) });
-      for (let d = 0; d < 4 && g.slabDesk.length; d++) advance(g, 12);
-      expect(g.slabDesk).toHaveLength(0);
-      expect(g.feed.some((f) => f.text.includes('came in just for'))).toBe(true);
-    }
-  });
-
-  it('serious collectors walk away from a big markup', () => {
-    setRandom(mulberry32(9));
-    const g = newGame();
-    g.furniture = [{ uid: 1, type: 'case', tier: 1 }, { uid: 2, type: 'slabcase', tier: 1 }];
-    const sig = CARDS.filter((c) => c.kind === 'sig').sort((a, b) => b.price - a.price)[3];
-    const l = { uid: 9, cardId: sig.id, foil: true, slab: { company: 'BGS' as const, grade: 8.5, cert: 1 } };
-    g.slabDesk.push({ ...l, price: Math.round(singleValue(g, l) * 2) });
-    advance(g, 36);
-    expect(g.slabDesk).toHaveLength(1);
-    expect(g.feed.some((f) => f.text.includes('was too much'))).toBe(true);
-  });
-
-  it('moves slabs from the display case onto an existing desk in old saves', () => {
-    const card = CARDS.find((c) => c.kind === 'alt')!;
-    const g = migrate({
-      version: 5, level: 10, shopLevel: 3, cash: 100, cards: {}, slabs: [], shelf: [], online: [],
-      furniture: [{ uid: 1, type: 'case', tier: 1 }, { uid: 2, type: 'slabcase', tier: 1 }],
-      display: [{ uid: 5, cardId: card.id, foil: true, price: 50, slab: { company: 'BGS', grade: 9.5, cert: 2 } }, { uid: 6, cardId: card.id, foil: true, price: 5 }],
-      stats: { revenue: 0, packsOpened: 0, sales: 0 },
-    });
-    expect(g.slabDesk.map((l) => l.uid)).toEqual([5]);
-    expect(g.display.map((l) => l.uid)).toEqual([6]);
-  });
-});
-
-describe('vaults, raffles and pack battles', () => {
+describe('vaults and pack battles', () => {
   it('mystery vaults pay back ~85% on average, never under 10%, sometimes 4×+', () => {
     setRandom(mulberry32(77));
     const g = newGame();
-    g.level = 20;
     g.cash = 1e9;
     const ratios: number[] = [];
     let blacks = 0;
@@ -449,48 +96,12 @@ describe('vaults, raffles and pack battles', () => {
     expect(Math.min(...ratios)).toBeGreaterThan(0.08);
     expect(ratios.filter((x) => x >= 4).length).toBeGreaterThan(10);
     expect(blacks).toBeGreaterThan(0);
-    expect(openVault(newGame(), 'grail')).toMatch(/level/i);
-  });
-
-  it('a fairly priced raffle sells out and makes a profit; a greedy one does not', () => {
-    for (const [mult, sells] of [[1.2, true], [3, false]] as const) {
-      setRandom(mulberry32(5));
-      const g = newGame();
-      g.level = 10;
-      g.shopLevel = 2;
-      g.sealed = { 'VEN:box': 1 };
-      const worth = sealedValue(g, 'VEN', 'box');
-      const tickets = 25;
-      expect(startRaffle(g, { type: 'sealed', set: 'VEN', kind: 'box', qty: 1 }, (worth * mult) / tickets, tickets, 1)).toBeNull();
-      expect(g.sealed['VEN:box']).toBeUndefined();
-      const sold = () => g.raffle?.sold ?? tickets;
-      advance(g, 6);
-      const half = sold();
-      advance(g, 6.1); // through closing: the draw happens
-      expect(g.raffle).toBeNull();
-      expect(g.counts.raffles).toBe(1);
-      if (sells) expect(half).toBeGreaterThan(12);
-      else expect(g.counts.ticketsSold!).toBeLessThan(tickets);
-      if (sells) expect(g.counts.ticketsSold! * ((worth * mult) / tickets)).toBeGreaterThan(worth); // made more than the prize is worth
-    }
-  });
-
-  it('a free giveaway raises reputation', () => {
-    const run = (giveaway: boolean) => {
-      setRandom(mulberry32(6));
-      const g = newGame();
-      g.level = 10;
-      if (giveaway) expect(startRaffle(g, { type: 'sealed', set: 'VEN', kind: 'pack', qty: 3 }, 0, 40, 1)).toBeNull();
-      advance(g, 12.1);
-      return g.rep;
-    };
-    expect(run(true)).toBeGreaterThan(run(false));
+    expect(openVault(newGame(), 'grail')).toMatch(/cash/i);
   });
 
   it('pack battles: the winner takes every card', () => {
     setRandom(mulberry32(15));
     const g = newGame();
-    g.level = 5;
     g.sealed['VEN:pack'] = 10;
     const count = () => Object.values(g.cards).reduce((n, [a, b]) => n + a + b, 0);
     let wins = 0, losses = 0;
@@ -511,5 +122,333 @@ describe('vaults, raffles and pack battles', () => {
     expect(vsMarket(95, 100).text).toBe('−5%');
     expect(vsMarket(100, 100).text).toBe('market');
     expect(vsMarket(140, 100).tone).toBe('bad');
+  });
+});
+
+describe('the marketplace website', () => {
+  it('lists sealed product from several sellers, cheapest first, and B2B needs Pro status', () => {
+    setRandom(mulberry32(1));
+    const g = newGame();
+    const offers = sealedOffers(g, 'VEN', 'box');
+    expect(offers.length).toBeGreaterThan(2);
+    for (let i = 1; i < offers.length; i++) expect(offers[i].price).toBeGreaterThanOrEqual(offers[i - 1].price);
+    const b2b = offers.find((o) => o.seller.type === 'b2b')!;
+    expect(b2b.price).toBeLessThan(sealedValue(g, 'VEN', 'box'));
+    expect(addToCart(g, b2b, 6)).toMatch(/Pro seller/);
+    g.feedback.pos = 120;
+    expect(tier(g).id).toBe('pro');
+    expect(addToCart(g, b2b, 2)).toBeNull();
+    expect(checkout(g)).toMatch(/minimum order of (6|12)/);
+  });
+
+  it('one shipping fee per seller; packages arrive after a few days', () => {
+    setRandom(mulberry32(2));
+    const g = newGame();
+    g.cash = 5_000;
+    const packs = sealedOffers(g, 'VEN', 'pack').find((o) => o.seller.id !== 'pete' && o.stock >= 3)!;
+    const card = CARDS.find((c) => c.kind === 'std' && c.price > 2 && singleOffers(g, c.id, false).some((o) => o.seller.id === packs.seller.id))!;
+    const single = singleOffers(g, card.id, false).find((o) => o.seller.id === packs.seller.id)!;
+    expect(addToCart(g, packs, 3)).toBeNull();
+    expect(addToCart(g, single, 1)).toBeNull();
+    const t = cartTotal(g);
+    expect(Object.keys(t.bySeller)).toHaveLength(1);
+    const cash = g.cash;
+    expect(checkout(g)).toBeNull();
+    expect(g.cash).toBeCloseTo(cash - t.total, 5);
+    expect(g.orders).toHaveLength(1);
+    expect(g.cart).toHaveLength(0);
+    const o = g.orders[0];
+    o.lost = false;
+    const before = g.sealed['VEN:pack'] ?? 0;
+    advance(g, o.arriveAt - g.hours + 0.3);
+    expect(o.status).toBe('delivered');
+    expect(g.sealed['VEN:pack']).toBe(before + 3);
+    expect(g.cards[card.id][0]).toBe(1);
+    // Stock went down for the rest of the day
+    const again = sealedOffers({ ...g, day: o.placedAt < 12 ? 1 : g.day }, 'VEN', 'pack').find((x) => x.seller.id === packs.seller.id);
+    if (g.day === 1 && again) expect(again.stock).toBe(packs.stock - 3);
+  });
+
+  it('a lost package goes to a case: refund or not', () => {
+    setRandom(mulberry32(3));
+    let refunded = 0, gone = 0;
+    for (let i = 0; i < 40; i++) {
+      const g = newGame();
+      g.cash = 1_000;
+      const o = sealedOffers(g, 'VEN', 'pack').find((x) => x.seller.id === 'pete') ?? sealedOffers(g, 'VEN', 'pack')[0];
+      addToCart(g, o, 1);
+      checkout(g);
+      g.orders[0].lost = true;
+      g.orders[0].sellerId = 'pete';
+      advance(g, 12 * 12);
+      if (g.orders[0].status === 'refunded') refunded++;
+      if (g.orders[0].status === 'gone') gone++;
+    }
+    expect(refunded + gone).toBe(40);
+    expect(refunded).toBeGreaterThan(8);
+    expect(gone).toBeGreaterThan(8);
+  });
+
+  it('graded slabs are for sale at the slab sellers', () => {
+    setRandom(mulberry32(4));
+    const g = newGame();
+    let slabs = 0;
+    for (const c of CARDS.filter((x) => x.kind === 'alt' && x.price > 10).slice(0, 40)) slabs += singleOffers(g, c.id, true).filter((o) => o.product.kind === 'single' && o.product.grade).length;
+    expect(slabs).toBeGreaterThan(5);
+  });
+});
+
+describe('selling online', () => {
+  const sellTest = (markup: number, seed: number) => {
+    setRandom(mulberry32(seed));
+    const g = newGame();
+    g.feedback.pos = 30;
+    const card = CARDS.find((c) => c.kind === 'alt' && c.price > 15 && c.price < 60)!;
+    addCard(g, card.id, true);
+    expect(listItem(g, { kind: 'single', s: { uid: 0, cardId: card.id, foil: true } }, rawValue(g, card.id, true) * markup)).toBeNull();
+    let hours = 0;
+    while (g.listings.length && hours < 12 * 14) { advance(g, 1); hours++; }
+    return { g, hours, sold: g.listings.length === 0 };
+  };
+
+  it('a card listed at market sells within a few days; fees and shipping come off', () => {
+    const days: number[] = [];
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const r = sellTest(1, seed);
+      expect(r.sold).toBe(true);
+      days.push(r.hours / 12);
+      expect(r.g.feed.some((f) => f.kind === 'sale' && f.text.includes('after fees'))).toBe(true);
+    }
+    console.log('days to sell at market', days.map((d) => d.toFixed(1)));
+    expect(days.reduce((a, b) => a + b) / days.length).toBeLessThan(5);
+  });
+
+  it('an overpriced card gets offers instead of sales', () => {
+    setRandom(mulberry32(9));
+    const g = newGame();
+    const card = CARDS.find((c) => c.kind === 'alt' && c.price > 15 && c.price < 60)!;
+    addCard(g, card.id, true);
+    listItem(g, { kind: 'single', s: { uid: 0, cardId: card.id, foil: true } }, rawValue(g, card.id, true) * 1.5);
+    for (let i = 0; i < 120 && !g.offers.length; i++) advance(g, 0.5);
+    expect(g.offers.length).toBe(1);
+    const o = g.offers[0];
+    expect(o.amount).toBeLessThan(g.listings[0].price);
+    // Countering inside their budget sells.
+    const r = counterOffer(g, o.id, Math.floor(o.max * 100) / 100);
+    expect(r.result).toBe('sold');
+    expect(g.listings).toHaveLength(0);
+  });
+
+  it('limits listings for new sellers', () => {
+    const g = newGame();
+    g.sealed['VEN:pack'] = 40;
+    for (let i = 0; i < 12; i++) expect(listItem(g, { kind: 'sealed', set: 'VEN', sealed: 'pack', qty: 1 }, 5)).toBeNull();
+    expect(listItem(g, { kind: 'sealed', set: 'VEN', sealed: 'pack', qty: 1 }, 5)).toMatch(/12 listings/);
+    unlist(g, g.listings[0].uid);
+    expect(g.sealed['VEN:pack']).toBe(29);
+  });
+
+  it('feedback builds up into better seller tiers', () => {
+    setRandom(mulberry32(10));
+    const g = newGame();
+    g.sealed['VEN:pack'] = 300;
+    for (let i = 0; i < 10; i++) listItem(g, { kind: 'sealed', set: 'VEN', sealed: 'pack', qty: 30 }, sealedValue(g, 'VEN', 'pack') * 0.95);
+    advance(g, 12 * 10);
+    console.log('after 10 days with 10 listings: feedback', g.feedback, 'tier', tier(g).name, 'sold', g.stats.sold.toFixed(0));
+    expect(g.feedback.pos).toBeGreaterThanOrEqual(10);
+    expect(tier(g).id).not.toBe('new');
+  });
+});
+
+describe('trading', () => {
+  /** Your card worth about `myValue`, theirs as close as possible to `ratio` × yours. */
+  const setup = (style: TraderStyle, myValue: number, theirValue: number, wanted: boolean) => {
+    const g = newGame();
+    g.market.card = {};
+    const std = CARDS.filter((c) => c.kind === 'std');
+    const mine = std.reduce((a, c) => (Math.abs(c.price - myValue) < Math.abs(a.price - myValue) ? c : a));
+    const target = (mine.price * theirValue) / myValue;
+    const theirs = std.filter((c) => c.id !== mine.id).reduce((a, c) => (Math.abs(c.price - target) < Math.abs(a.price - target) ? c : a));
+    addCard(g, mine.id, false);
+    const st = STYLES[style];
+    const t: Trader = { id: 1, name: 'Luca', style, rating: 99, have: [{ uid: 0, cardId: theirs.id, foil: false }], wants: wanted ? [mine.id] : [], wantMult: st.want, threshold: st.threshold, patience: 3, note: '', expiresDay: 9 };
+    g.traders = [t];
+    return { g, t, give: [{ uid: 0, cardId: mine.id, foil: false }], get: [{ uid: 0, cardId: theirs.id, foil: false }] };
+  };
+
+  it('your $10 card for their $15 card works sometimes — if they want yours', () => {
+    const { g, t, give, get } = setup('casual', 10, 15, true);
+    const c = checkTrade(g, t, give, get, 0);
+    console.log('casual, wanted $10 → $15: chance', c.chance.toFixed(2));
+    expect(c.chance).toBeGreaterThan(0.5);
+    // A pickier casual player says no to the same trade.
+    t.wantMult = 1.3;
+    t.threshold = 0.99;
+    expect(checkTrade(g, t, give, get, 0).chance).toBe(0);
+    // $10 for $18: only the most generous people would.
+    const big = setup('casual', 10, 18, true);
+    big.t.wantMult = 1.65;
+    big.t.threshold = 0.855;
+    const ch = checkTrade(big.g, big.t, big.give, big.get, 0).chance;
+    expect(ch).toBeGreaterThan(0);
+    expect(ch).toBeLessThan(1);
+    // The average casual player says no to $10 for $18.
+    big.t.wantMult = STYLES.casual.want * 0.975;
+    big.t.threshold = STYLES.casual.threshold * 1.025;
+    expect(checkTrade(big.g, big.t, big.give, big.get, 0).chance).toBe(0);
+    const unwanted = setup('casual', 10, 15, false);
+    expect(checkTrade(unwanted.g, unwanted.t, unwanted.give, unwanted.get, 0).chance).toBe(0);
+  });
+
+  it('nobody gives you a $20 card for a $10 one, and sharks want more than market', () => {
+    const a = setup('collector', 10, 20, true);
+    expect(checkTrade(a.g, a.t, a.give, a.get, 0).chance).toBe(0);
+    const b = setup('shark', 10, 10, false);
+    expect(checkTrade(b.g, b.t, b.give, b.get, 0).chance).toBe(0);
+    const fair = setup('fair', 10, 10, true);
+    expect(checkTrade(fair.g, fair.t, fair.give, fair.get, 0).chance).toBe(1);
+  });
+
+  it('a declined trade can come back with a cash counter; accepting it swaps the cards', () => {
+    setRandom(mulberry32(12));
+    const { g, t, give, get } = setup('fair', 10, 12, true);
+    let ans = proposeTrade(g, t.id, give, get, 0);
+    for (let i = 0; i < 3 && !ans.ok && !ans.counter; i++) ans = proposeTrade(g, t.id, give, get, 0);
+    if (ans.ok) return; // lucky yes
+    expect(ans.counter).toBeGreaterThan(0);
+    const cash = g.cash;
+    expect(acceptCounter(g, t.id, give, get, ans.counter!).ok).toBe(true);
+    expect(g.cash).toBe(cash - ans.counter!);
+    expect(g.cards[get[0].cardId][0]).toBe(1);
+    expect(g.cards[give[0].cardId]).toBeUndefined();
+    expect(g.stats.trades).toBe(1);
+  });
+
+  it('people send you trade offers for your cards', () => {
+    setRandom(mulberry32(13));
+    const g = newGame();
+    const card = CARDS.find((c) => c.kind === 'alt' && c.price > 20)!;
+    addCard(g, card.id, true);
+    for (let i = 0; i < 10 && !g.tradeInbox.length; i++) newTradeOffers(g);
+    expect(g.tradeInbox.length).toBeGreaterThan(0);
+    const o = g.tradeInbox[0];
+    expect(o.want[0].cardId).toBe(card.id);
+    expect(acceptTradeOffer(g, o.id)).toBeNull();
+    expect(g.cards[card.id]).toBeUndefined();
+    for (const s of o.give) expect(g.cards[s.cardId] || g.slabs.length).toBeTruthy();
+  });
+});
+
+describe('meetups', () => {
+  it('trade nights on Thursday and Saturday, a card fair every other Sunday', () => {
+    const g = newGame();
+    const days = Array.from({ length: 14 }, (_, i) => meetupToday({ ...g, day: i + 1 })?.kind ?? '-');
+    expect(days).toEqual(['-', '-', '-', 'night', '-', 'night', '-', '-', '-', '-', 'night', '-', 'night', 'fair']);
+  });
+
+  it('visitors buy, sell and trade, and you can haggle', () => {
+    setRandom(mulberry32(21));
+    const g = newGame();
+    g.day = 4;
+    g.cash = 2_000;
+    for (const c of CARDS.filter((x) => x.kind === 'alt' && x.price > 5).slice(0, 10)) addCard(g, c.id, true);
+    expect(startMeetup(g)).toBeNull();
+    expect(startMeetup(g)).toMatch(/already/);
+    const m = g.meetup!;
+    expect(m.visitors.length).toBeGreaterThanOrEqual(6);
+    let sold = 0, bought = 0;
+    while (currentVisitor(g)) {
+      const v = currentVisitor(g)!;
+      if (v.kind === 'buyer') {
+        const r = counterVisitor(g, Math.round(v.limit * 0.98 * 100) / 100); // just under their max: deal
+        if (r.dealt) sold++;
+      } else if (v.kind === 'seller') {
+        const r = counterVisitor(g, v.limit * 0.5); // lowball: they come back once
+        expect(r.dealt).toBe(false);
+        if (currentVisitor(g) === v) { if (acceptVisitor(g) === null) bought++; else passVisitor(g); }
+      } else passVisitor(g);
+      if (currentVisitor(g) === v) passVisitor(g);
+    }
+    expect(sold + bought).toBeGreaterThan(2);
+    expect(g.meetup!.deals).toBe(sold + bought);
+    leaveMeetup(g);
+    expect(g.meetup).toBeNull();
+  });
+});
+
+describe('followers and raffles', () => {
+  it('a raffle sells tickets to your followers; more followers sell faster', () => {
+    const run = (followers: number) => {
+      setRandom(mulberry32(31));
+      const g = newGame();
+      g.followers = followers;
+      g.sealed = { 'VEN:box': 1 };
+      const worth = sealedValue(g, 'VEN', 'box');
+      startRaffle(g, { type: 'sealed', set: 'VEN', kind: 'box', qty: 1 }, (worth * 1.2) / 50, 50, 1);
+      advance(g, 6);
+      return g.raffle?.sold ?? 50;
+    };
+    expect(run(2000)).toBeGreaterThan(run(25));
+  });
+
+  it('a free giveaway brings followers', () => {
+    setRandom(mulberry32(32));
+    const g = newGame();
+    const before = g.followers;
+    startRaffle(g, { type: 'sealed', set: 'VEN', kind: 'pack', qty: 3 }, 0, 50, 1);
+    advance(g, 12.1);
+    expect(g.followers).toBeGreaterThan(before + 5);
+  });
+});
+
+describe('save, grading, events', () => {
+  it('starts as a trader with a little cash and a few packs', () => {
+    const g = newGame();
+    expect(g.version).toBe(SAVE_VERSION);
+    expect(g.cash).toBe(800);
+    expect(g.sealed['VEN:pack']).toBe(6);
+    expect(g.traders.length).toBeGreaterThan(3);
+    expect(tier(g).id).toBe('new');
+  });
+
+  it('grades with PSA and Beckett', () => {
+    setRandom(mulberry32(11));
+    const g = newGame();
+    openSealed(g, 'VEN', 'pack');
+    const ids = Object.keys(g.cards);
+    const one = (i: number) => ({ uid: 0, cardId: ids[i], foil: g.cards[ids[i]][0] === 0 });
+    expect(sendToGrading(g, one(0), 'PSA', 'express')).toBeNull();
+    expect(sendToGrading(g, one(1), 'BGS', 'express')).toBeNull();
+    advance(g, 13);
+    expect(g.slabs.length).toBe(2);
+    expect(g.reveals.length).toBe(2);
+    expect(g.slabs.find((x) => x.slab!.company === 'BGS')!.slab!.sub).toBeDefined();
+  });
+
+  it('pre-orders arrive on launch day; random events happen', () => {
+    setRandom(mulberry32(12));
+    const g = newGame();
+    g.cash = 50_000;
+    while (!g.release) endOfDay(g);
+    expect(preorder(g, 'box')).toBeNull();
+    expect(preorder(g, 'box')).toBeNull();
+    expect(preorder(g, 'box')).toMatch(/limit/);
+    const set = g.release.set;
+    const before = g.sealed[`${set}:box`] ?? 0;
+    while (g.day < g.release!.day) endOfDay(g);
+    expect(g.sealed[`${set}:box`]).toBe(before + 2);
+    expect(g.hype[set]).toBeGreaterThan(1.2);
+    const seen = new Set<string>();
+    for (let i = 0; i < 60; i++) { g.notices = []; g.hours += 12; endOfDay(g); for (const n of g.notices) if (EVENTS.some((e) => e.title === n.title)) seen.add(n.title); }
+    expect(seen.size).toBeGreaterThan(2);
+    expect(EVENTS.length).toBeGreaterThan(8);
+  });
+
+  it('net worth counts listings and packages on the way', () => {
+    const g = newGame();
+    g.sealed['VEN:pack'] = 10;
+    const w = netWorth(g).total;
+    listItem(g, { kind: 'sealed', set: 'VEN', sealed: 'pack', qty: 10 }, 99);
+    expect(netWorth(g).total).toBeCloseTo(w, 5);
   });
 });

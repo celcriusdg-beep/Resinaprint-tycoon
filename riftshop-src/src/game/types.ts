@@ -1,8 +1,4 @@
 import type { SetId } from '../data/cards';
-import type { Counter, DailyGoal } from './progression';
-import type { CustomerType, Furniture } from './shop';
-import type { Notice, Preorder, Release, StaffId, Tournament } from './events';
-import type { Raffle } from './extras';
 
 export type SealedKind = 'pack' | 'box' | 'case';
 export type SealedKey = `${SetId}:${SealedKind}`;
@@ -18,7 +14,7 @@ export interface Slab {
   cert: number;
 }
 
-/** One physical single that is tracked on its own (graded, listed or in grading). */
+/** One physical single: raw copies use uid 0 (they live as counts in the binder); slabs have their own uid. */
 export interface Single {
   uid: number;
   cardId: string;
@@ -26,18 +22,10 @@ export interface Single {
   slab?: Slab;
 }
 
-export interface Listing extends Single {
-  price: number;
-}
-
-/** Sealed product on your shelf: the stack and its price each. */
-export interface SealedListing {
-  uid: number;
-  set: SetId;
-  kind: SealedKind;
-  qty: number;
-  price: number;
-}
+/** Something that can be bought, sold or traded. */
+export type Item =
+  | { kind: 'single'; s: Single }
+  | { kind: 'sealed'; set: SetId; sealed: SealedKind; qty: number };
 
 export interface GradingJob {
   uid: number;
@@ -49,35 +37,11 @@ export interface GradingJob {
   sentAt: number;
 }
 
-/** Something you can buy at a good price today (deals board or a walk-in seller). */
-export interface Deal {
-  id: number;
-  what: { type: 'sealed'; set: SetId; kind: SealedKind; qty: number } | { type: 'single'; cardId: string; foil: boolean };
-  price: number;
-  who: string;
-  /** Walk-in offers leave after a while; deals-board items last the day. */
-  expires: number;
-}
-
-/** A customer asking for one specific card. Fill it from your binder before it expires. */
-export interface CardRequest {
-  id: number;
-  who: string;
-  type: CustomerType;
-  cardId: string;
-  foil: boolean;
-  /** What they'll pay. */
-  pay: number;
-  expiresDay: number;
-}
-
 export interface FeedItem {
   id: number;
   t: number;
-  kind: 'sale' | 'leave' | 'offer' | 'info' | 'bad' | 'hit';
+  kind: 'sale' | 'buy' | 'trade' | 'info' | 'bad' | 'hit';
   text: string;
-  /** Customer type, for the little face in the activity list. */
-  who?: CustomerType;
   amount?: number;
 }
 
@@ -87,68 +51,180 @@ export interface Spike {
   until: number; // day
 }
 
+export interface Notice {
+  icon: string;
+  title: string;
+  text: string;
+}
+
+// ── Buying online ───────────────────────────────────────────────────────
+
+/** What a seller lists: sealed product, or a single card (raw or graded). */
+export type Product =
+  | { kind: 'sealed'; set: SetId; sealed: SealedKind }
+  | { kind: 'single'; cardId: string; foil: boolean; grade?: { company: Company; grade: number; black?: boolean } };
+
+export interface CartLine {
+  sellerId: string;
+  product: Product;
+  qty: number;
+  price: number;
+}
+
+export interface Order {
+  id: number;
+  sellerId: string;
+  lines: CartLine[];
+  paid: number;
+  shipping: number;
+  placedAt: number;
+  arriveAt: number;
+  /** Decided when ordered: the package never shows up. */
+  lost: boolean;
+  status: 'shipping' | 'delivered' | 'lost' | 'refunded' | 'gone';
+  /** When a lost-package case is decided. */
+  caseAt?: number;
+}
+
+// ── Selling ─────────────────────────────────────────────────────────────
+
+export interface Listing {
+  uid: number;
+  item: Item;
+  price: number;
+  listedAt: number;
+}
+
+export interface BuyerOffer {
+  id: number;
+  listingUid: number;
+  buyer: string;
+  amount: number;
+  /** The most this buyer will pay (hidden). */
+  max: number;
+  /** A counter was already made once. */
+  countered?: boolean;
+  expires: number;
+}
+
+/** Feedback that will arrive once a buyer gets their package. */
+export interface PendingFeedback {
+  at: number;
+  buyer: string;
+  item: string;
+}
+
+// ── Trading ─────────────────────────────────────────────────────────────
+
+export type TraderStyle = 'casual' | 'fair' | 'collector' | 'shark';
+
+export interface Trader {
+  id: number;
+  name: string;
+  style: TraderStyle;
+  /** Their own feedback score (flavour). */
+  rating: number;
+  have: Single[];
+  /** Cards they're hunting for (card ids). */
+  wants: string[];
+  /** Also want anything from this champion / of this kind. */
+  wantsTag?: string;
+  /** How much more they value cards on their want list (×). */
+  wantMult: number;
+  /** How good the trade must look to them (1 = even). */
+  threshold: number;
+  /** Declines left before they stop answering today. */
+  patience: number;
+  note: string;
+  expiresDay: number;
+}
+
+/** A trade someone proposes to you. */
+export interface TradeOffer {
+  id: number;
+  name: string;
+  style: TraderStyle;
+  give: Single[];
+  /** What they want from you (raw copies by card id/foil, or a slab uid). */
+  want: Single[];
+  cash: number; // + they add cash, − they ask cash
+  expires: number;
+  text: string;
+}
+
+// ── Meetups (in person) ────────────────────────────────────────────────
+
+export type VisitorKind = 'buyer' | 'seller' | 'trader';
+
+export interface Visitor {
+  id: number;
+  name: string;
+  kind: VisitorKind;
+  /** buyer: one of your things; seller: what they sell; trader: what they give. */
+  item: Item;
+  /** trader: what they want from you. */
+  want?: Single;
+  /** The price they offer / ask right now. */
+  offer: number;
+  /** buyer: their max; seller: their lowest. */
+  limit: number;
+  round: number;
+  line: string;
+  done?: 'deal' | 'walked' | 'passed';
+}
+
+export interface Meetup {
+  kind: 'night' | 'fair';
+  day: number;
+  visitors: Visitor[];
+  index: number;
+  earned: number;
+  spent: number;
+  deals: number;
+}
+
+// ── Game state ──────────────────────────────────────────────────────────
+
 export interface GameState {
   version: number;
   cash: number;
-  /** Open shop hours since day 1 (12 per day). */
+  /** Hours since day 1 (12 "awake" hours per day). */
   hours: number;
   day: number;
-  rep: number;
-  shopLevel: number;
-  clerk: boolean;
-  adsUntil: number;
-  /** Sealed product in the back room (not on the shelf). */
+  /** Your seller feedback. */
+  feedback: { pos: number; neg: number };
+  followers: number;
+  /** Sealed product you own. */
   sealed: Partial<Record<SealedKey, number>>;
   /** Raw singles: cardId -> [normal, foil]. */
   cards: Record<string, [number, number]>;
   seen: Record<string, 1>;
   slabs: Single[];
   grading: GradingJob[];
-  /** Shelf: sealed stacks and the display case of singles, with your prices. */
-  shelf: SealedListing[];
-  display: Listing[];
-  /** The slab desk: graded slabs only, at your prices. */
-  slabDesk: Listing[];
-  online: Listing[];
-  offers: Deal[];
-  deals: Deal[];
-  bought: Partial<Record<SealedKey, number>>;
+  cart: CartLine[];
+  orders: Order[];
+  /** Units bought today per seller listing (stock goes down). */
+  bought: Record<string, number>;
+  listings: Listing[];
+  offers: BuyerOffer[];
+  pendingFeedback: PendingFeedback[];
+  traders: Trader[];
+  tradeInbox: TradeOffer[];
+  meetup: Meetup | null;
+  /** Meetup days already attended. */
+  attended: number[];
   market: { card: Record<string, number>; sealed: Partial<Record<SetId, number>>; spike: Spike | null };
+  hype: Partial<Record<SetId, number>>;
+  event: { id: string; until: number; text: string } | null;
+  release: { set: SetId; day: number } | null;
+  preorders: { set: SetId; sealed: SealedKind; qty: number }[];
+  raffle: import('./extras').Raffle | null;
   feed: FeedItem[];
+  notices: Notice[];
   /** Grades that came back and have not been revealed yet. */
   reveals: number[];
+  history: { day: number; worth: number }[];
   nextUid: number;
-  /** Shop level 1–50 and XP towards the next level. */
-  level: number;
-  xp: number;
-  /** Levels reached that haven't been celebrated yet (level-up popup). */
-  levelUps: number[];
-  counts: Partial<Record<Counter, number>>;
-  todayCounts: Partial<Record<Counter, number>>;
-  goals: DailyGoal[];
-  milestones: Record<string, 1>;
-  history: { day: number; worth: number; revenue: number }[];
-  bestWorth: number;
-  /** Furniture on the shop floor. */
-  furniture: Furniture[];
-  /** Storage racks in the back room. */
-  racks: number;
-  requests: CardRequest[];
-  /** Hired staff (the clerk is `clerk`). */
-  staff: Partial<Record<StaffId, true>>;
-  staffCfg: { buyerMax: number; markup: number; listMax: number; listMarkup: number; listKeepOne: boolean; listOnline: boolean };
-  /** Today's random event. */
-  event: { id: string; until: number; text: string } | null;
-  tournament: Tournament | null;
-  release: Release | null;
-  preorders: Preorder[];
-  /** Temporary sealed price boost per set (launches, viral videos). */
-  hype: Partial<Record<SetId, number>>;
-  /** Popups waiting to be shown. */
-  notices: Notice[];
-  /** Raffle or free giveaway running now. */
-  raffle: Raffle | null;
-  stats: { packsOpened: number; revenue: number; spent: number; sales: number; graded: number; bestPull: { cardId: string; foil: boolean; value: number } | null };
-  today: { revenue: number; costs: number; sales: number };
+  stats: { packsOpened: number; sold: number; bought: number; trades: number; profit: number; bestPull: { cardId: string; foil: boolean; value: number } | null };
   savedAt: number;
 }

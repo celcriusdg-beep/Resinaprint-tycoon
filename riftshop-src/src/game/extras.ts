@@ -2,13 +2,12 @@ import { CARDS, CARD_BY_ID, SETS, type SetId } from '../data/cards';
 import { fmt, rawValue, sealedValue, singleValue } from './economy';
 import { slabTitle } from './grading';
 import { openPack, type Pull } from './packs';
-import { addXp, bump, isUnlocked, unlockLevel } from './progression';
+import { addFollowers } from './reputation';
 import { between, pick, random, weighted } from './rng';
 import type { GameState, SealedKind, Single, Slab } from './types';
-import { addCard, earn, log, openSealed, returnSingle, sealedCount, sealedName, singleName, spend, takeSingle, trafficRate } from './sim';
-import { notify } from './events';
+import { addCard, earn, giveSingle, log, notify, openSealed, sealedCount, sealedName, singleName, spend, takeSingle } from './sim';
 
-// Raffles and giveaways, pack battles, mystery vaults.
+// Raffles and giveaways for your followers, pack battles, mystery vaults.
 
 const NAMES = ['Alex', 'Sam', 'Jordan', 'Riley', 'Casey', 'Morgan', 'Jamie', 'Taylor', 'Quinn', 'Avery', 'Rowan', 'Kai', 'Noah', 'Mia', 'Leo', 'Zoe', 'Eli', 'Ivy'];
 
@@ -50,11 +49,15 @@ export function ticketDemand(g: GameState, r: Pick<Raffle, 'prize' | 'ticket' | 
 
 /** Roughly how many tickets sell in one shop day at this price. */
 export function ticketsPerDay(g: GameState, r: Pick<Raffle, 'prize' | 'ticket' | 'tickets'>): number {
-  return trafficRate(g) * 0.25 * ticketDemand(g, r) * 2.5 * 12;
+  return followerRate(g) * ticketDemand(g, r) * 2.5 * 12;
+}
+
+/** Followers who check out a raffle per hour. */
+export function followerRate(g: GameState): number {
+  return 0.3 + g.followers * 0.012;
 }
 
 export function startRaffle(g: GameState, prize: Prize, ticket: number, tickets: number, days: number): string | null {
-  if (!isUnlocked(g, 'raffles')) return `Raffles unlock at level ${unlockLevel('raffles')}.`;
   if (g.raffle) return 'A raffle is already running.';
   if (prize.type === 'single') {
     const t = takeSingle(g, prize.s);
@@ -75,25 +78,23 @@ export function cancelRaffle(g: GameState): string | null {
   const r = g.raffle;
   if (!r) return null;
   if (r.sold > 0 && r.ticket > 0) return 'Tickets are already sold — the draw has to happen.';
-  if (r.prize.type === 'single') returnSingle(g, r.prize.s);
+  if (r.prize.type === 'single') giveSingle(g, r.prize.s);
   else g.sealed[`${r.prize.set}:${r.prize.kind}`] = sealedCount(g, r.prize.set, r.prize.kind) + r.prize.qty;
   g.raffle = null;
   return null;
 }
 
 /** Ticket buyers during the shop day. */
-export function raffleTick(g: GameState, offline: boolean, step: number): void {
+export function raffleTick(g: GameState, step: number, _offline = false): void {
   const r = g.raffle;
   if (!r || r.sold >= r.tickets) return;
-  const presence = offline ? (g.clerk ? 0.5 : 0) : 1;
-  const buyers = trafficRate(g) * 0.25 * ticketDemand(g, r) * presence * step;
+  const buyers = followerRate(g) * ticketDemand(g, r) * step;
   let n = 0;
   for (let i = 0; i < Math.floor(buyers) + (random() < buyers % 1 ? 1 : 0); i++) n += weighted<number>([[1, 5], [2, 3], [3, 1.5], [5, 1]]);
   n = Math.min(n, r.tickets - r.sold);
   if (n <= 0) return;
   r.sold += n;
-  bump(g, 'ticketsSold', n);
-  if (r.ticket > 0) earn(g, r.ticket * n, false);
+  if (r.ticket > 0) earn(g, r.ticket * n);
   if (r.sold >= r.tickets) drawRaffle(g);
 }
 
@@ -105,7 +106,7 @@ export function drawRaffle(g: GameState): void {
   const name = prizeName(r.prize);
   if (r.sold === 0) {
     // Nobody entered: you keep the prize.
-    if (r.prize.type === 'single') returnSingle(g, r.prize.s);
+    if (r.prize.type === 'single') giveSingle(g, r.prize.s);
     else g.sealed[`${r.prize.set}:${r.prize.kind}`] = sealedCount(g, r.prize.set, r.prize.kind) + r.prize.qty;
     notify(g, '🎟️', 'Raffle cancelled', `Nobody bought a ticket for ${name}, so you kept it. Try a lower ticket price or fewer tickets.`);
     return;
@@ -113,21 +114,15 @@ export function drawRaffle(g: GameState): void {
   const winner = pick(NAMES);
   const takings = r.ticket * r.sold;
   const fair = r.ticket <= 0 || takings <= worth * 1.3;
-  g.rep = Math.min(100, g.rep + (r.ticket <= 0 ? Math.min(8, 1 + worth / 60) : fair ? 1.5 : 0.3));
-  bump(g, 'raffles');
-  addXp(g, 50 + Math.round(Math.min(worth, 2000) / 10));
+  // Giveaways grow your following; fair raffles a bit too.
+  addFollowers(g, r.ticket <= 0 ? Math.min(400, 5 + worth / 4 + r.sold * 0.3) : fair ? 2 + r.sold * 0.05 : 0);
   const text = r.ticket > 0
     ? `${winner} won ${name} (worth ${fmt(worth)}) with one of ${r.sold} tickets. You took in ${fmt(takings)} — ${takings >= worth ? `${fmt(takings - worth)} more` : `${fmt(worth - takings)} less`} than the prize is worth.`
-    : `${winner} won ${name} in your free giveaway! ${r.sold} people entered and the shop's reputation went up.`;
+    : `${winner} won ${name} in your free giveaway! ${r.sold} people entered and lots of new people followed you.`;
   notify(g, '🎉', 'Raffle winner!', text);
   log(g, 'hit', `🎉 ${text}`);
 }
 
-/** Free giveaways bring a crowd; paid raffles a few extra people. */
-export function raffleTraffic(g: GameState): number {
-  if (!g.raffle) return 1;
-  return g.raffle.ticket <= 0 ? 1.3 : 1.12;
-}
 
 // ── Pack battles ────────────────────────────────────────────────────────
 
@@ -146,7 +141,6 @@ const pullsValue = (g: GameState, ps: Pull[]) => ps.reduce((n, p) => n + rawValu
 
 /** You and a challenger each open `packs` packs of a set; the higher total value takes every card. */
 export function packBattle(g: GameState, set: SetId, packs: number): Battle | string {
-  if (!isUnlocked(g, 'battles')) return `Pack battles unlock at level ${unlockLevel('battles')}.`;
   if (sealedCount(g, set, 'pack') < packs) return `You need ${packs} ${SETS[set].name} packs in the back room.`;
   const mine: Pull[] = [];
   for (let i = 0; i < packs; i++) mine.push(...(openSealed(g, set, 'pack') ?? []));
@@ -157,10 +151,8 @@ export function packBattle(g: GameState, set: SetId, packs: number): Battle | st
   const rival = pick(NAMES);
   if (won === true) for (const p of theirs) addCard(g, p.cardId, p.foil);
   if (won === false) for (const p of mine) addCard(g, p.cardId, p.foil, -1);
-  bump(g, 'battles');
-  if (won) bump(g, 'battlesWon');
-  addXp(g, 40 * packs + (won ? 60 * packs : 0));
-  g.rep = Math.min(100, g.rep + 0.4);
+  // You stream it: people tune in.
+  addFollowers(g, 1 + packs * random() * 2);
   log(g, won ? 'hit' : 'info', `⚔️ Pack battle vs ${rival} (${packs} ${SETS[set].name} packs): ${fmt(myTotal)} vs ${fmt(theirTotal)} — ${won === null ? 'a tie, everyone keeps their cards' : won ? 'you won all the cards!' : `${rival} took all the cards.`}`);
   return { set, packs, rival, mine, theirs, myTotal, theirTotal, won };
 }
@@ -172,13 +164,12 @@ export interface VaultDef {
   name: string;
   icon: string;
   price: number;
-  level: number;
 }
 
 export const VAULTS: VaultDef[] = [
-  { id: 'starter', name: 'Starter Vault', icon: '🎁', price: 50, level: 3 },
-  { id: 'collector', name: 'Collector Vault', icon: '💼', price: 250, level: 6 },
-  { id: 'grail', name: 'Grail Vault', icon: '👑', price: 1_000, level: 9 },
+  { id: 'starter', name: 'Starter Vault', icon: '🎁', price: 50 },
+  { id: 'collector', name: 'Collector Vault', icon: '💼', price: 250 },
+  { id: 'grail', name: 'Grail Vault', icon: '👑', price: 1_000 },
 ];
 
 /** Hit, as a multiple of the vault price. Pays back about 86% on average: most boxes lose a little, a few win big. */
@@ -221,7 +212,6 @@ export interface VaultResult {
 /** Buy and open a mystery vault: one card or slab, at least 10% of the price, rarely up to 12×. */
 export function openVault(g: GameState, id: VaultDef['id']): VaultResult | string {
   const vault = VAULTS.find((v) => v.id === id)!;
-  if (!isUnlocked(g, `vault:${vault.id}`)) return `${vault.name}s unlock at level ${unlockLevel(`vault:${vault.id}`)}.`;
   if (g.cash < vault.price) return 'Not enough cash.';
   spend(g, vault.price);
   const [lo, hi] = weighted(VAULT_ODDS);
@@ -241,9 +231,7 @@ export function openVault(g: GameState, id: VaultDef['id']): VaultResult | strin
     item = { uid: 0, cardId: choice.s.cardId, foil: choice.s.foil };
   }
   const value = singleValue(g, item);
-  bump(g, 'vaultsOpened');
-  if (value >= vault.price * 4) bump(g, 'vaultGrails');
-  addXp(g, Math.round(vault.price / 5));
+  g.stats.bought += vault.price;
   log(g, value >= vault.price ? 'hit' : 'info', `${vault.icon} ${vault.name}: ${CARD_BY_ID[item.cardId].name}${item.slab ? ` · ${slabTitle(item.slab)}` : ''} worth ${fmt(value)} (${(value / vault.price).toFixed(1)}×).`);
   return { vault, item, value };
 }

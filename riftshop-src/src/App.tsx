@@ -1,28 +1,27 @@
 import { useEffect, useState } from 'react';
 import { CARD_BY_ID, CARDS, productImage, sanityUrl, tcgUrl } from './data/cards';
-import { DAY_HOURS, SHOP_LEVELS, clockLabel, fmt, rawValue, singleValue } from './game/economy';
+import { DAY_HOURS, clockLabel, dayName, fmt, rawValue, singleValue } from './game/economy';
 import { slabTitle } from './game/grading';
-import { act } from './store';
+import { tier } from './game/reputation';
+import { act, loadProblem, resetGame, useStore, type Tab } from './store';
 import { Slab } from './ui/visuals';
-import { resetGame, useStore, type Tab } from './store';
-import { ShopScreen } from './ui/ShopScreen';
-import { PackOpening, StockScreen } from './ui/StockScreen';
+import { HomeScreen } from './ui/HomeScreen';
+import { ShopScreen } from './ui/ShopWeb';
+import { StashScreen } from './ui/StashScreen';
 import { BinderScreen, CardModal } from './ui/BinderScreen';
-import { GradingScreen, MarketScreen } from './ui/MarketScreen';
-import { Button, Modal, Toast } from './ui/common';
-import { GoalsScreen, LevelUp } from './ui/GoalsScreen';
-import { NoticePopup } from './ui/EventsSheet';
+import { SellScreen } from './ui/SellScreen';
+import { TradeScreen } from './ui/TradeScreen';
+import { PackOpening } from './ui/PackOpening';
+import { Button, Modal, NoticePopup, Toast } from './ui/common';
 import { BackupsSheet } from './ui/BackupsSheet';
-import { loadProblem } from './store';
-import { claimable, xpForLevel } from './game/progression';
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'shop', label: 'Shop', icon: '🏪' },
-  { id: 'stock', label: 'Stock', icon: '📦' },
+  { id: 'home', label: 'Home', icon: '🏠' },
+  { id: 'shop', label: 'Shop', icon: '🛒' },
+  { id: 'stash', label: 'Stash', icon: '📦' },
   { id: 'binder', label: 'Binder', icon: '📖' },
-  { id: 'market', label: 'Market', icon: '📈' },
-  { id: 'grading', label: 'Grading', icon: '🏅' },
-  { id: 'goals', label: 'Goals', icon: '🎯' },
+  { id: 'sell', label: 'Sell', icon: '💸' },
+  { id: 'trade', label: 'Trade', icon: '🔄' },
 ];
 
 export default function App() {
@@ -41,28 +40,24 @@ export default function App() {
   return (
     <div className="app">
       <header className="top">
-        <button className="lvl-badge" onClick={() => useStore.getState().setTab('goals')} aria-label={`Level ${g.level}`}>
-          <b>{g.level}</b>
-          <i style={{ ['--p' as string]: `${Math.min(1, g.xp / xpForLevel(g.level)) * 360}deg` }} />
-        </button>
         <div className="cash">{fmt(g.cash)}</div>
         <div className="clock">
-          <span>Day {g.day} · {clockLabel(g.hours)}</span>
+          <span>{dayName(g.day)} · day {g.day} · {clockLabel(g.hours)}</span>
           <div className="bar"><div style={{ width: `${dayProgress * 100}%` }} /></div>
         </div>
-        <div className="rep" title="Reputation">★ {Math.round(g.rep)}</div>
+        <button className="rep" title="Seller rating" onClick={() => useStore.getState().setTab('home')}>{tier(g).icon} {g.feedback.pos}</button>
       </header>
       <main className="content">
+        {tab === 'home' && <HomeScreen />}
         {tab === 'shop' && <ShopScreen />}
-        {tab === 'stock' && <StockScreen />}
+        {tab === 'stash' && <StashScreen />}
         {tab === 'binder' && <BinderScreen />}
-        {tab === 'market' && <MarketScreen />}
-        {tab === 'grading' && <GradingScreen />}
-        {tab === 'goals' && <GoalsScreen />}
+        {tab === 'sell' && <SellScreen />}
+        {tab === 'trade' && <TradeScreen />}
         <div className="footer-actions">
           <PictureCheck />
           <button className="link" onClick={() => setBackups(true)}>Backups</button>
-          <button className="link" onClick={() => { if (confirm('Start a brand new shop? Your current save will be deleted.')) resetGame(); }}>Start over</button>
+          <button className="link" onClick={() => { if (confirm('Start over as a new trader? Your current save is kept under Backups.')) resetGame(); }}>Start over</button>
         </div>
       </main>
       {backups && <BackupsSheet onClose={() => setBackups(false)} />}
@@ -71,9 +66,9 @@ export default function App() {
           <button key={t.id} className={t.id === tab ? 'on' : ''} onClick={() => useStore.getState().setTab(t.id)}>
             <span className="ic">{t.icon}</span>
             <span>{t.label}</span>
-            {t.id === 'shop' && g.offers.length > 0 && <i className="dot">{g.offers.length}</i>}
-            {t.id === 'grading' && g.grading.length > 0 && <i className="dot blue">{g.grading.length}</i>}
-            {t.id === 'goals' && claimable(g) > 0 && <i className="dot gold">{claimable(g)}</i>}
+            {t.id === 'sell' && g.offers.length > 0 && <i className="dot">{g.offers.length}</i>}
+            {t.id === 'trade' && g.tradeInbox.length > 0 && <i className="dot gold">{g.tradeInbox.length}</i>}
+            {t.id === 'shop' && g.cart.length > 0 && <i className="dot blue">{g.cart.reduce((n, l) => n + l.qty, 0)}</i>}
           </button>
         ))}
       </nav>
@@ -82,14 +77,13 @@ export default function App() {
       <Toast />
       {welcome && (
         <Modal title="Welcome back" onClose={() => useStore.getState().closeWelcome()}>
-          <p>You were away for about {welcome.hours >= DAY_HOURS ? `${(welcome.hours / DAY_HOURS).toFixed(1)} shop days` : `${welcome.hours.toFixed(1)} shop hours`}.</p>
-          <p className="muted small">{g.clerk ? 'Your clerk kept the shop running.' : 'The shop was closed (hire a clerk to keep selling while you are away).'} Online listings and grading kept going.</p>
-          <Button kind="primary" wide onClick={() => useStore.getState().closeWelcome()}>Open the shop</Button>
+          <p>You were away for about {welcome.hours >= DAY_HOURS ? `${(welcome.hours / DAY_HOURS).toFixed(1)} days` : `${welcome.hours.toFixed(1)} hours`}.</p>
+          <p className="muted small">Your online listings kept selling, packages kept arriving and the graders kept grading. Check Home for what happened.</p>
+          <Button kind="primary" wide onClick={() => useStore.getState().closeWelcome()}>Let's go</Button>
         </Modal>
       )}
       {g.reveals.length > 0 && !useStore.getState().opening && <GradeReveal />}
-      {g.levelUps.length > 0 && !g.reveals.length && !useStore.getState().opening && <LevelUp />}
-      {g.notices.length > 0 && !g.levelUps.length && !g.reveals.length && !useStore.getState().opening && <NoticePopup />}
+      {g.notices.length > 0 && !g.reveals.length && !useStore.getState().opening && <NoticePopup />}
       {g.stats.packsOpened === 0 && g.day === 1 && g.hours < 0.5 && !welcome && <FirstRun />}
     </div>
   );
@@ -98,15 +92,15 @@ export default function App() {
 function FirstRun() {
   const close = () => useStore.getState().g.hours < 0.5 && (useStore.getState().g.hours = 0.5);
   return (
-    <Modal title="Your Riftbound card shop" onClose={close}>
-      <p>You've rented a {SHOP_LEVELS[0].name.toLowerCase()} with <b>$1,500</b> and a few packs of Vendetta and Unleashed. Every decision is yours:</p>
+    <Modal title="Rift Trader" onClose={close}>
+      <p>You're not a shop — just you, <b>$800</b>, 6 Vendetta packs and a plan to get serious about Riftbound.</p>
       <ul className="howto">
-        <li>📈 Buy cheap: distributor wholesale, the daily deals board, and people selling at your counter.</li>
-        <li>🏷️ Put packs and boxes on your shelf and cards in your display case — at your own prices. Customers only buy what you put out.</li>
-        <li>📦 Or open the packs yourself: real Riftbound pull rates and TCGplayer prices.</li>
-        <li>🏅 Send your best pulls to PSA or Beckett. The grade is luck — a 10 can multiply the value.</li>
+        <li>🛒 Buy from stores, resellers, private sellers and (later) wholesalers on the marketplace. Compare prices, shipping and seller ratings.</li>
+        <li>💸 Sell online at your price — buyers buy or make offers. Or go to trade nights and card fairs and haggle in person.</li>
+        <li>🔄 Trade with people: cards on their want list are worth more to them. Trade up — but they won't always say yes.</li>
+        <li>⭐ Good feedback makes you a Trusted, Pro and Top seller: more buyers, more listings, wholesale prices.</li>
       </ul>
-      <Button kind="primary" wide onClick={() => { close(); useStore.getState().setTab('stock'); }}>Open my first pack</Button>
+      <Button kind="primary" wide onClick={() => { close(); useStore.getState().setTab('stash'); }}>Open my packs</Button>
     </Modal>
   );
 }
@@ -145,7 +139,7 @@ function PicTest({ label, src }: { label: string; src?: string }) {
 function GradeReveal() {
   const g = useStore((s) => s.g);
   const uid = g.reveals[0];
-  const s = g.slabs.find((x) => x.uid === uid) ?? g.display.find((x) => x.uid === uid) ?? g.online.find((x) => x.uid === uid);
+  const s = g.slabs.find((x) => x.uid === uid);
   const next = () => act((st) => { st.reveals.shift(); });
   if (!s || !s.slab) { next(); return null; }
   const raw = rawValue(g, s.cardId, s.foil);

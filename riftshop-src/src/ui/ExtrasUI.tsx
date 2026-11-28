@@ -7,13 +7,11 @@ import {
 } from '../game/extras';
 import { slabTitle } from '../game/grading';
 import type { Pull } from '../game/packs';
-import { isUnlocked, unlockLevel } from '../game/progression';
 import { sealedCount } from '../game/sim';
 import type { SealedKind, Single } from '../game/types';
 import { act, tryAct, useStore } from '../store';
 import { CardImage } from './CardImage';
-import { Button, Modal, Pct, PriceInput, Section } from './common';
-import { Chips } from './EventsSheet';
+import { Button, Chips, Modal, Pct, PriceInput, Section } from './common';
 import { ProductImage, Slab } from './visuals';
 
 function PrizeImage({ p }: { p: Prize }) {
@@ -32,8 +30,6 @@ export function RafflePanel() {
   const [tickets, setTickets] = useState(25);
   const [ticket, setTicket] = useState(5);
   const [days, setDays] = useState(1);
-
-  if (!isUnlocked(g, 'raffles')) return <p className="muted small">🔒 Raffles and giveaways unlock at level {unlockLevel('raffles')}.</p>;
 
   const r = g.raffle;
   if (r) {
@@ -160,7 +156,6 @@ export function BattlePanel() {
   const [set, setSet] = useState<SetId | null>(sets[0] ?? null);
   const [packs, setPacks] = useState(1);
   const [result, setResult] = useState<Battle | null>(null);
-  if (!isUnlocked(g, 'battles')) return <p className="muted small">🔒 Pack battles unlock at level {unlockLevel('battles')}.</p>;
   const cur = set && sets.includes(set) ? set : sets[0] ?? null;
   const fight = () => {
     if (!cur) return;
@@ -233,8 +228,8 @@ export function VaultsSection() {
     else setResult(r);
   };
   return (
-    <Section title="🎁 Mystery vaults" right={<button className="link" onClick={() => setOdds((v) => !v)}>{odds ? 'Hide odds' : 'Odds'}</button>}>
-      <p className="muted small">Online hit boxes: one card or slab per vault, worth at least 10% of the price — or up to 12×, Black Labels included. On average they pay back a bit less than they cost.</p>
+    <Section title="🎁 Rift Vaults — mystery boxes" right={<button className="link" onClick={() => setOdds((v) => !v)}>{odds ? 'Hide odds' : 'Odds'}</button>}>
+      <p className="muted small">An online seller of hit boxes: one card or slab per vault, worth at least 10% of the price — or up to 12×, Black Labels included. On average they pay back a bit less than they cost.</p>
       {odds && (
         <div className="odds">
           {VAULT_TABLE.map((t) => <div key={t.lo}><span>{t.lo}×–{t.hi}× the price</span><b>{(t.chance * 100).toFixed(1)}%</b></div>)}
@@ -242,14 +237,12 @@ export function VaultsSection() {
       )}
       <div className="vaults">
         {VAULTS.map((v) => {
-          const locked = !isUnlocked(g, `vault:${v.id}`);
           return (
-            <div key={v.id} className={`vault v-${v.id}${locked ? ' locked' : ''}`}>
+            <div key={v.id} className={`vault v-${v.id}`}>
               <span className="vault-icon">{v.icon}</span>
               <b>{v.name}</b>
               <span className="small">{fmt(v.price * 0.1)} – {fmt(v.price * 12)}</span>
-              {locked ? <span className="locked-note">🔒 Lv {unlockLevel(`vault:${v.id}`)}</span>
-                : <Button kind="gold" small disabled={g.cash < v.price} onClick={() => open(v.id)}>{fmt(v.price)}</Button>}
+              <Button kind="gold" small disabled={g.cash < v.price} onClick={() => open(v.id)}>{fmt(v.price)}</Button>
             </div>
           );
         })}
