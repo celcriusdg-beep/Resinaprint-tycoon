@@ -10,10 +10,10 @@ import { earn, giveSingle, log, nextId, ownedSingles, owns, singleName, spend, t
 const TRADER_NAMES = ['Luca', 'Sven', 'Noor', 'Femke', 'Jonas', 'Aylin', 'Milan', 'Sara', 'Daan', 'Lina', 'Bram', 'Yara', 'Teun', 'Iris', 'Mehmet', 'Lotte', 'Ruben', 'Zara'];
 
 export const STYLES: Record<TraderStyle, { label: string; icon: string; want: number; unwanted: number; attach: number; threshold: number; patience: number; notes: string[] }> = {
-  casual: { label: 'Casual player', icon: '🙂', want: 1.5, unwanted: 0.9, attach: 1, threshold: 0.9, patience: 3, notes: ['Just want to finish my deck!', 'Trading away doubles.', 'Open to offers 🙂'] },
-  fair: { label: 'Fair trader', icon: '🤝', want: 1.35, unwanted: 0.85, attach: 1, threshold: 1, patience: 2, notes: ['Trades at market value, TCGplayer prices.', 'Fair trades only please.', 'Value for value.'] },
-  collector: { label: 'Collector', icon: '🧐', want: 1.6, unwanted: 0.75, attach: 1.05, threshold: 1, patience: 3, notes: ['Hunting alt arts and overnumbered.', 'Will pay up for my want list!', 'Completing my master set.'] },
-  shark: { label: 'Shark', icon: '🦈', want: 1.25, unwanted: 0.7, attach: 1.05, threshold: 1.12, patience: 2, notes: ['Only trading up.', 'Lowballs = instant block.', 'I know what my cards are worth.'] },
+  casual: { label: 'Casual player', icon: '🙂', want: 1.5, unwanted: 1, attach: 1, threshold: 0.82, patience: 3, notes: ['Just want to finish my deck!', 'Trading away doubles.', 'Open to offers 🙂'] },
+  fair: { label: 'Fair trader', icon: '🤝', want: 1.35, unwanted: 0.97, attach: 1, threshold: 0.87, patience: 2, notes: ['Trades at market value, TCGplayer prices.', 'Fair trades only please.', 'Value for value.'] },
+  collector: { label: 'Collector', icon: '🧐', want: 1.6, unwanted: 0.9, attach: 1.05, threshold: 0.9, patience: 3, notes: ['Hunting alt arts and overnumbered.', 'Will pay up for my want list!', 'Completing my master set.'] },
+  shark: { label: 'Shark', icon: '🦈', want: 1.25, unwanted: 0.85, attach: 1.05, threshold: 1.02, patience: 2, notes: ['Only trading up.', 'Lowballs = instant block.', 'I know what my cards are worth.'] },
 };
 
 const LEGENDS = () => [...new Set(CARDS.filter((c) => c.type === 'Legend').map((c) => c.name.split(' - ')[0].split(',')[0]))];
@@ -75,7 +75,8 @@ export function checkTrade(g: GameState, t: Trader, give: Single[], get: Single[
   const lose = get.reduce((n, s) => n + singleValue(g, s) * st.attach, 0) + Math.max(0, -cash);
   const ratio = receive / Math.max(0.01, lose);
   const thr = t.threshold - tier(g).trade;
-  const chance = get.length === 0 && cash >= 0 ? 1 : Math.max(0, Math.min(1, (ratio - thr + 0.08) / 0.16));
+  // From 14% under their bar (no chance) to 14% over it (sure yes): small lowballs often work.
+  const chance = get.length === 0 && cash >= 0 ? 1 : Math.max(0, Math.min(1, (ratio - thr + 0.14) / 0.28));
   return {
     give: give.reduce((n, s) => n + singleValue(g, s), 0) + Math.max(0, cash),
     get: get.reduce((n, s) => n + singleValue(g, s), 0) + Math.max(0, -cash),

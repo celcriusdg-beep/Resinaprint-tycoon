@@ -9,6 +9,9 @@ import { eventBuyers, feeRate } from './events';
 
 export const BUYER_NAMES = ['cardcrusher', 'rift_runner', 'mia.tcg', 'deckdoctor', 'foilfiend', 'noxusnerd', 'pilt_pal', 'ionia_joe', 'zaun_zoe', 'shuriman', 'baron_bob', 'drakehunter', 'pentakid', 'runeterra_ron', 'yordle_yuki', 'slabsnstuff'];
 
+/** Range of the most a buyer will pay, × market: at market most buy, +20% about half, +45% almost nobody. */
+export const BUYER_MAX: [number, number] = [0.95, 1.5];
+
 export function listingLimit(g: GameState): number {
   return tier(g).listings;
 }
@@ -45,13 +48,13 @@ export function buyerRate(g: GameState, l: Listing): number {
   const x = l.price / Math.max(0.01, v);
   const demand = x <= 0.9 ? 2 : x <= 1 ? 2 - (x - 0.9) * 8 : Math.max(0.3, 1.2 - (x - 1) * 1.8);
   const pop = l.item.kind === 'sealed' ? (l.item.sealed === 'pack' ? 1.6 : 1.3) : l.item.s.slab ? 0.9 : v < 1 ? 0.45 : v < 5 ? 0.8 : 1;
-  return 0.1 * demand * pop * tier(g).buyers * followerBoost(g) * eventBuyers(g);
+  return 0.25 * demand * pop * tier(g).buyers * followerBoost(g) * eventBuyers(g);
 }
 
 /** Rough "sells in" estimate for the listing screen. */
 export function sellEstimate(g: GameState, l: Listing): string {
   const x = l.price / Math.max(0.01, unitValue(g, l));
-  const pBuy = Math.max(0, Math.min(1, (1.22 - x) / 0.37));
+  const pBuy = Math.max(0, Math.min(1, (BUYER_MAX[1] - x) / (BUYER_MAX[1] - BUYER_MAX[0])));
   const perDay = buyerRate(g, l) * DAY_HOURS * pBuy;
   if (perDay < 0.05) return x > 1.2 ? 'too pricey — expect offers, not sales' : 'very unlikely to sell';
   const days = 1 / perDay;
@@ -86,7 +89,7 @@ export function sellingTick(g: GameState, step: number): void {
     if (!g.listings.includes(l)) continue;
     const v = unitValue(g, l);
     const buyer = pick(BUYER_NAMES);
-    const max = v * between(0.85, 1.22);
+    const max = v * between(...BUYER_MAX);
     if (l.price <= max) {
       const qty = l.item.kind === 'sealed' && l.item.sealed === 'pack' ? Math.min(l.item.qty, 1 + Math.floor(random() * 3)) : 1;
       sell(g, l, l.price, buyer, qty);

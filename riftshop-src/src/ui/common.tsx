@@ -76,24 +76,24 @@ export function PriceInput({ value, onChange, big }: { value: number; onChange: 
   );
 }
 
-/** "+12%" vs market, green / yellow / red. */
-export function Pct({ price, value, moreIsBetter }: { price: number; value: number; moreIsBetter?: boolean }) {
+/**
+ * "+12%" vs market, coloured by what's good for you:
+ * buy  — paying: under market is green, a bit over yellow, well over red.
+ * sell — your asking price: market or a bit above is green; yellow from +30% (sells slower), red past +45%
+ *        (barely sells); under market is yellow (sells fast, but you give value away).
+ * more — money coming to you (offers, raffle takings): above market green, below red.
+ */
+export function Pct({ price, value, mode = 'sell', moreIsBetter }: { price: number; value: number; mode?: 'buy' | 'sell' | 'more'; moreIsBetter?: boolean }) {
   const m = vsMarket(price, value);
   if (!m.text) return null;
-  const tone = moreIsBetter ? (price >= value ? 'good' : 'bad') : m.tone;
+  const pct = (price / value - 1) * 100;
+  const how = moreIsBetter ? 'more' : mode;
+  const tone = how === 'buy' ? (pct <= 0.5 ? 'good' : pct <= 10 ? 'warn' : 'bad')
+    : how === 'more' ? (pct >= -0.5 ? 'good' : pct >= -15 ? 'warn' : 'bad')
+    : pct < -0.5 ? 'warn' : pct <= 30 ? 'good' : pct <= 45 ? 'warn' : 'bad';
   return <span className={`pct ${tone}`}>{m.text}</span>;
 }
 
-/** The price sticker on a shelf, case or desk spot, with how far it is from market. */
-export function PriceTag({ price, value }: { price: number; value: number }) {
-  const m = vsMarket(price, value);
-  return (
-    <span className={`price-tag ${m.tone}`}>
-      {fmt(price)}
-      {m.text && <i>{m.text}</i>}
-    </span>
-  );
-}
 
 /** A row of choice chips. */
 export function Chips({ label, value, options, fmt: f, onPick }: { label: string; value: number; options: number[]; fmt: (v: number) => string; onPick: (v: number) => void }) {

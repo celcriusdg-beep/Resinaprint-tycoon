@@ -247,8 +247,32 @@ describe('selling online', () => {
       days.push(r.hours / 12);
       expect(r.g.feed.some((f) => f.kind === 'sale' && f.text.includes('after fees'))).toBe(true);
     }
-    console.log('days to sell at market', days.map((d) => d.toFixed(1)));
-    expect(days.reduce((a, b) => a + b) / days.length).toBeLessThan(5);
+    console.log('days to sell at market', days.map((d) => d.toFixed(2)));
+    expect(days.reduce((a, b) => a + b) / days.length).toBeLessThan(1);
+  });
+
+  it('sells fast near market, slower at +20–30%, barely past +45%', () => {
+    const avgDays = (markup: number) => {
+      let total = 0;
+      for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        setRandom(mulberry32(seed * 7 + Math.round(markup * 100)));
+        const g = newGame();
+        const card = CARDS.find((c) => c.kind === 'alt' && c.price > 15 && c.price < 60)!;
+        addCard(g, card.id, true);
+        listItem(g, { kind: 'single', s: { uid: 0, cardId: card.id, foil: true } }, rawValue(g, card.id, true) * markup);
+        g.offers = [];
+        let h = 0;
+        while (g.listings.length && h < 12 * 10) { advance(g, 0.5); g.offers = []; h += 0.5; }
+        total += h / 12;
+      }
+      return total / 8;
+    };
+    const d = [1, 1.2, 1.3, 1.5].map(avgDays);
+    console.log('average days to sell at market / +20% / +30% / +50% (new seller):', d.map((x) => x.toFixed(2)));
+    expect(d[0]).toBeLessThan(0.6);
+    expect(d[1]).toBeLessThan(2.5);
+    expect(d[2]).toBeLessThan(5);
+    expect(d[3]).toBeGreaterThan(5);
   });
 
   it('an overpriced card gets offers instead of sales', () => {
@@ -256,7 +280,7 @@ describe('selling online', () => {
     const g = newGame();
     const card = CARDS.find((c) => c.kind === 'alt' && c.price > 15 && c.price < 60)!;
     addCard(g, card.id, true);
-    listItem(g, { kind: 'single', s: { uid: 0, cardId: card.id, foil: true } }, rawValue(g, card.id, true) * 1.5);
+    listItem(g, { kind: 'single', s: { uid: 0, cardId: card.id, foil: true } }, rawValue(g, card.id, true) * 1.6);
     for (let i = 0; i < 120 && !g.offers.length; i++) advance(g, 0.5);
     expect(g.offers.length).toBe(1);
     const o = g.offers[0];
@@ -304,37 +328,41 @@ describe('trading', () => {
     return { g, t, give: [{ uid: 0, cardId: mine.id, foil: false }], get: [{ uid: 0, cardId: theirs.id, foil: false }] };
   };
 
-  it('your $10 card for their $15 card works sometimes — if they want yours', () => {
-    const { g, t, give, get } = setup('casual', 10, 15, true);
-    const c = checkTrade(g, t, give, get, 0);
-    console.log('casual, wanted $10 → $15: chance', c.chance.toFixed(2));
-    expect(c.chance).toBeGreaterThan(0.5);
-    // A pickier casual player says no to the same trade.
-    t.wantMult = 1.3;
-    t.threshold = 0.99;
-    expect(checkTrade(g, t, give, get, 0).chance).toBe(0);
-    // $10 for $18: only the most generous people would.
-    const big = setup('casual', 10, 18, true);
-    big.t.wantMult = 1.65;
-    big.t.threshold = 0.855;
-    const ch = checkTrade(big.g, big.t, big.give, big.get, 0).chance;
-    expect(ch).toBeGreaterThan(0);
-    expect(ch).toBeLessThan(1);
-    // The average casual player says no to $10 for $18.
-    big.t.wantMult = STYLES.casual.want * 0.975;
-    big.t.threshold = STYLES.casual.threshold * 1.025;
-    expect(checkTrade(big.g, big.t, big.give, big.get, 0).chance).toBe(0);
-    const unwanted = setup('casual', 10, 15, false);
-    expect(checkTrade(unwanted.g, unwanted.t, unwanted.give, unwanted.get, 0).chance).toBe(0);
+  it('your $10 card for their $15–18 card: often if they want yours, not always', () => {
+    const avg = (t: Trader) => { t.wantMult = STYLES[t.style].want * 0.975; t.threshold = STYLES[t.style].threshold * 1.025; };
+    const a = setup('casual', 10, 15, true);
+    avg(a.t);
+    const c15 = checkTrade(a.g, a.t, a.give, a.get, 0).chance;
+    const b = setup('casual', 10, 18, true);
+    avg(b.t);
+    const c18 = checkTrade(b.g, b.t, b.give, b.get, 0).chance;
+    const c = setup('casual', 10, 22, true);
+    avg(c.t);
+    const c22 = checkTrade(c.g, c.t, c.give, c.get, 0).chance;
+    console.log('casual who wants your $10 card: for $15', c15.toFixed(2), 'for $18', c18.toFixed(2), 'for $22', c22.toFixed(2));
+    expect(c15).toBeGreaterThan(0.8);
+    expect(c18).toBeGreaterThan(0.1);
+    expect(c18).toBeLessThan(0.8);
+    expect(c22).toBe(0);
   });
 
-  it('nobody gives you a $20 card for a $10 one, and sharks want more than market', () => {
-    const a = setup('collector', 10, 20, true);
-    expect(checkTrade(a.g, a.t, a.give, a.get, 0).chance).toBe(0);
-    const b = setup('shark', 10, 10, false);
-    expect(checkTrade(b.g, b.t, b.give, b.get, 0).chance).toBe(0);
-    const fair = setup('fair', 10, 10, true);
-    expect(checkTrade(fair.g, fair.t, fair.give, fair.get, 0).chance).toBe(1);
+  it('small lowballs often work, big ones and sharks do not', () => {
+    const avg = (t: Trader) => { t.wantMult = STYLES[t.style].want * 0.975; t.threshold = STYLES[t.style].threshold * 1.025; };
+    const lowball = setup('casual', 10, 11, false); // a card they don't need, $1 under
+    avg(lowball.t);
+    const lb = checkTrade(lowball.g, lowball.t, lowball.give, lowball.get, 0).chance;
+    const fair = setup('fair', 10, 11, false);
+    avg(fair.t);
+    const fb = checkTrade(fair.g, fair.t, fair.give, fair.get, 0).chance;
+    console.log('$10 unwanted for $11: casual', lb.toFixed(2), 'fair trader', fb.toFixed(2));
+    expect(lb).toBeGreaterThan(0.6);
+    expect(fb).toBeGreaterThan(0.35);
+    const big = setup('casual', 10, 14, false);
+    avg(big.t);
+    expect(checkTrade(big.g, big.t, big.give, big.get, 0).chance).toBeLessThan(0.15);
+    const shark = setup('shark', 10, 10, false);
+    avg(shark.t);
+    expect(checkTrade(shark.g, shark.t, shark.give, shark.get, 0).chance).toBe(0);
   });
 
   it('a declined trade can come back with a cash counter; accepting it swaps the cards', () => {

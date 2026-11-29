@@ -106,7 +106,7 @@ function SealedBrowse() {
               <div className="web-info">
                 <b>{SETS[set].name} {kind === 'pack' ? 'Booster Pack' : kind === 'box' ? 'Booster Display (24 packs)' : 'Booster Case (6 displays)'}</b>
                 <span className="muted small">Market {fmt(mkt)} · MSRP {fmt(kind === 'pack' ? SETS[set].msrpPack : kind === 'box' ? SETS[set].msrpBox : SETS[set].msrpBox * 6)}</span>
-                {offers.length ? <span className="small">from <b>{fmt(offers[0].price)}</b> <Pct price={offers[0].price} value={mkt} /> · {offers.length} offer{offers.length > 1 ? 's' : ''}</span> : <span className="small down">Sold out everywhere today</span>}
+                {offers.length ? <span className="small">from <b>{fmt(offers[0].price)}</b> <Pct price={offers[0].price} value={mkt} mode="buy" /> · {offers.length} offer{offers.length > 1 ? 's' : ''}</span> : <span className="small down">Sold out everywhere today</span>}
                 {b2b && <span className="muted small">🔒 wholesale {fmt(b2b.price)} for Pro sellers</span>}
               </div>
               <span className="chev">›</span>
@@ -136,7 +136,7 @@ function SinglesBrowse() {
         <div className="web-info">
           <b>{c.name}</b>
           <span className="muted small">{SETS[c.set].name} · {c.code} · {c.kind === 'std' ? c.rarity : c.kind === 'alt' ? 'Alt art' : c.kind === 'over' ? 'Overnumbered' : 'Signed'}</span>
-          <span className="small">Market {fmt(mkt)}{from !== undefined && <> · from <b>{fmt(from)}</b> <Pct price={from} value={mkt} /></>}</span>
+          <span className="small">Market {fmt(mkt)}{from !== undefined && <> · from <b>{fmt(from)}</b> <Pct price={from} value={mkt} mode="buy" /></>}</span>
         </div>
         <span className="chev">›</span>
       </button>
@@ -181,6 +181,7 @@ function OffersSheet({ title, offers, market, onClose, top }: { title: string; o
     <Modal title={title} onClose={onClose}>
       {top}
       {!offers.length && <p className="muted">Nobody is selling this today. Check back tomorrow.</p>}
+      {offers.length > 0 && <p className="muted small"><span className="pct good">green</span> under market · <span className="pct warn">yellow</span> a bit over · <span className="pct bad">red</span> overpriced</p>}
       <div className="offers">
         {offers.map((o, i) => {
           const key = `${o.seller.id}-${i}`;
@@ -195,7 +196,7 @@ function OffersSheet({ title, offers, market, onClose, top }: { title: string; o
                 <b>{o.seller.name} <span className="badge">{TYPE_BADGE[o.seller.type]}</span></b>
                 <span className="muted small">{o.seller.rating}% · {o.seller.sales.toLocaleString('en-US')} sales · delivery {deliveryText(o.seller.hours)} · {o.seller.ship ? `${fmt(o.seller.ship)} shipping` : 'free shipping'}{o.seller.freeShip ? ` (free over ${fmt(o.seller.freeShip)})` : ''}</span>
                 {o.product.kind === 'single' && o.product.grade && <span className="small">{productName(o.product)}</span>}
-                <span className="small"><b className="offer-price">{fmt(o.price)}</b> <Pct price={o.price} value={o.product.kind === 'single' && o.product.grade ? v : market} /> · {left} in stock{o.seller.minBoxes ? ` · min ${o.seller.minBoxes} boxes` : ''}</span>
+                <span className="small"><b className="offer-price">{fmt(o.price)}</b> <Pct price={o.price} value={o.product.kind === 'single' && o.product.grade ? v : market} mode="buy" /> · {left} in stock{o.seller.minBoxes ? ` · min ${o.seller.minBoxes} boxes` : ''}</span>
                 {locked ? <span className="locked-note">🔒 Business account needed (Pro seller)</span> : (
                   <div className="row">
                     {o.stock > 1 && (

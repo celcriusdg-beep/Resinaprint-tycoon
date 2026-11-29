@@ -86,7 +86,7 @@ function OfferRow({ id }: { id: number }) {
       <div className="offer-thumb"><ItemImage item={l.item.kind === 'sealed' ? { ...l.item, qty: 1 } : l.item} /></div>
       <div className="offer-info">
         <b>{o.buyer} offers {fmt(o.amount)}</b>
-        <span className="small">for your {itemName(l.item.kind === 'sealed' ? { ...l.item, qty: 1 } : l.item)} · listed {fmt(l.price)} · market {fmt(v)} <Pct price={o.amount} value={v} /></span>
+        <span className="small">for your {itemName(l.item.kind === 'sealed' ? { ...l.item, qty: 1 } : l.item)} · listed {fmt(l.price)} · market {fmt(v)} <Pct price={o.amount} value={v} mode="more" /></span>
         {msg && <span className="small chat">{msg}</span>}
         <div className="row wrap">
           <Button kind="primary" small onClick={() => tryAct((s) => acceptOffer(s, id), `Sold to ${o.buyer}!`)}>Accept</Button>
@@ -169,7 +169,7 @@ function MeetupSheet({ onClose }: { onClose: () => void }) {
         {v.kind !== 'trader' ? (
           <>
             <Button kind="primary" wide onClick={() => tryAct((s) => acceptVisitor(s), v.kind === 'buyer' ? `Sold for ${fmt(v.offer)}!` : `Bought for ${fmt(v.offer)}!`)}>
-              {v.kind === 'buyer' ? `Sell for ${fmt(v.offer)}` : `Buy for ${fmt(v.offer)}`} <Pct price={v.offer} value={mv} />
+              {v.kind === 'buyer' ? `Sell for ${fmt(v.offer)}` : `Buy for ${fmt(v.offer)}`} <Pct price={v.offer} value={mv} mode={v.kind === 'buyer' ? 'more' : 'buy'} />
             </Button>
             <PriceSteps price={price} market={mv} onChange={setPrice} />
             <div className="row">
