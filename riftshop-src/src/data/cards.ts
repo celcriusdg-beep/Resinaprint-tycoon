@@ -1,6 +1,7 @@
 import raw from './cards.json';
 import opRaw from './op.json';
 import mtgRaw from './mtg.json';
+import scryfall from './scryfall.json';
 
 // Three games: Riftbound (Riot's card gallery + TCGplayer prices), One Piece and Magic: The Gathering
 // (TCGplayer catalog and prices via tcgcsv.com, built by tools/build-tcg.py). Card pictures load at runtime.
@@ -176,13 +177,25 @@ export function tcgUrl(c: Card, thumb: boolean): string | undefined {
   return c.tcg ? `${TCG_CDN}${c.tcg}_${thumb ? '200w' : 'in_1000x1000'}.jpg` : undefined;
 }
 
+const SCRYFALL = scryfall as Record<string, string>;
+
+/** Scryfall's scan of a Magic card (clean and sharp): normal ≈ 488 px wide, large ≈ 672 px. */
+export function scryfallUrl(c: Card, size: 'normal' | 'large'): string | undefined {
+  const h = SCRYFALL[c.id];
+  if (!h) return undefined;
+  const uuid = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  return `https://cards.scryfall.io/${size}/front/${h[0]}/${h[1]}/${uuid}.jpg`;
+}
+
 /**
  * Picture sources for a card. `base` is a quick placeholder (TCGplayer's small photo); `chain` is the
- * best picture, each tried only if the one before fails. Riftbound uses Riot's official art; One Piece
- * and Magic use TCGplayer's card photos.
+ * best picture, each tried only if the one before fails. Riftbound uses Riot's official art, Magic
+ * Scryfall's scans, One Piece TCGplayer's full-size photos.
  */
 export function cardSources(c: Card, thumb: boolean): { base?: string; chain: string[] } {
-  if (c.game !== 'rb') return { base: tcgUrl(c, true), chain: thumb ? [] : [tcgUrl(c, false)!].filter(Boolean) };
+  // Magic: Scryfall's scan, then TCGplayer's big photo. One Piece: TCGplayer's big photo (sharp; Bandai stamps "SAMPLE" on all of them).
+  if (c.game === 'mtg') return { base: tcgUrl(c, true), chain: [scryfallUrl(c, thumb ? 'normal' : 'large'), tcgUrl(c, false)].filter((x): x is string => !!x) };
+  if (c.game === 'op') return { base: tcgUrl(c, true), chain: [tcgUrl(c, false)].filter((x): x is string => !!x) };
   const chain = [sanityUrl(c, thumb ? 300 : 744), thumb ? undefined : c.img].filter((x): x is string => !!x);
   if (thumb && !chain.length) chain.push(c.img);
   return { base: tcgUrl(c, true), chain };
