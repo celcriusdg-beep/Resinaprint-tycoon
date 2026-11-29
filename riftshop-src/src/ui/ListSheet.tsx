@@ -48,7 +48,7 @@ export function ListSheet({ item, onClose }: { item: Item; onClose: () => void }
           <input type="range" min={1} max={have} value={qty} onChange={(e) => setQty(parseInt(e.target.value))} />
         </label>
       )}
-      <p className="muted small center">{sellEstimate(g, fake)} · {Math.round(feeRate(g) * 100)}% marketplace fee, you pay {fmt(shipCost(unit, price))} shipping per sale.</p>
+      <p className="muted small center">{sellEstimate(g, fake)} · no fees, you pay {fmt(shipCost(unit, price))} shipping per sale.</p>
     </Modal>
   );
 }

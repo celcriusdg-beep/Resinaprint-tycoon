@@ -60,6 +60,8 @@ export function newGame(): GameState {
 export function migrate(raw: Record<string, unknown>): GameState {
   const g = { ...newGame(), ...raw } as GameState;
   g.stats = { ...newGame().stats, ...(raw.stats as object) };
+  // Grading got much faster: cards already at the graders come back within a few hours.
+  for (const j of g.grading ?? []) j.readyAt = Math.min(j.readyAt, Math.max(j.sentAt, g.hours) + 5);
   // Per-card market moves are now worked out, not saved.
   g.market = { ...g.market, card: {} };
   if (typeof raw.marketSeed !== 'number') g.marketSeed = Math.floor(random() * 1e9);
@@ -213,7 +215,7 @@ export function sendToGrading(g: GameState, s: Single, company: Company, tierId:
   const t = takeSingle(g, s);
   if (!t) return 'You no longer have that card.';
   spend(g, tier.fee);
-  g.grading.push({ uid: g.nextUid++, cardId: t.cardId, foil: t.foil, company, tier: tier.name, readyAt: g.hours + tier.days * DAY_HOURS, sentAt: g.hours });
+  g.grading.push({ uid: g.nextUid++, cardId: t.cardId, foil: t.foil, company, tier: tier.name, readyAt: g.hours + tier.hours, sentAt: g.hours });
   return null;
 }
 

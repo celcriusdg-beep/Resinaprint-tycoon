@@ -9,8 +9,8 @@ export const SECONDS_PER_HOUR = 20; // a day lasts 4 real minutes
 export const OPEN_HOUR = 9;
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-/** Marketplace fee on online sales (like Cardmarket's ~5%). */
-export const MARKET_FEE = 0.05;
+/** Marketplace fee on online sales: none (the user asked for no fees or taxes). */
+export const MARKET_FEE = 0;
 
 /** What you pay to ship something you sold online. */
 export function shipCost(item: Item, price: number): number {

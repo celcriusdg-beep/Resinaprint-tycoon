@@ -245,7 +245,7 @@ describe('selling online', () => {
       const r = sellTest(1, seed);
       expect(r.sold).toBe(true);
       days.push(r.hours / 12);
-      expect(r.g.feed.some((f) => f.kind === 'sale' && f.text.includes('after fees'))).toBe(true);
+      expect(r.g.feed.some((f) => f.kind === 'sale' && f.text.includes('after shipping'))).toBe(true);
     }
     console.log('days to sell at market', days.map((d) => d.toFixed(2)));
     expect(days.reduce((a, b) => a + b) / days.length).toBeLessThan(1);

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { dayName, fmt, itemValue } from '../game/economy';
-import { feeRate } from '../game/events';
 import { acceptVisitor, counterVisitor, currentVisitor, leaveMeetup, meetupToday, passVisitor, startMeetup, upcomingMeetups } from '../game/meetups';
 import { tier } from '../game/reputation';
 import { acceptOffer, counterOffer, declineOffer, listingLimit, netFor, sellEstimate, setListingPrice, unitValue, unlist } from '../game/selling';
@@ -27,7 +26,7 @@ export function SellScreen() {
       )}
       <Section title={`🌐 Your online listings ${g.listings.length}/${listingLimit(g)}`} right={<Button small kind="primary" onClick={() => setPicking(true)}>＋ List</Button>}>
         {g.listings.length === 0 && <p className="muted small">Nothing listed. Tap ＋ List to put cards, slabs or sealed product up on the marketplace. Buyers buy at your price or send offers — even while the app is closed.</p>}
-        <p className="muted small">{Math.round(feeRate(g) * 100)}% fee per sale · you pay shipping · {tier(g).icon} {tier(g).name}: up to {listingLimit(g)} listings</p>
+        <p className="muted small">No selling fees · you pay shipping · {tier(g).icon} {tier(g).name}: up to {listingLimit(g)} listings</p>
         {g.listings.map((l) => {
           const v = unitValue(g, l);
           return (

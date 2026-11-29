@@ -61,7 +61,7 @@ export function sellEstimate(g: GameState, l: Listing): string {
   return days < 0.5 ? 'sells within hours' : days < 1.5 ? 'sells in about a day' : days < 7 ? `sells in ~${Math.round(days)} days` : 'slow seller';
 }
 
-/** What you get after fees and shipping. */
+/** What you get after shipping. */
 export function netFor(g: GameState, item: Item, price: number): number {
   return price - price * feeRate(g) - shipCost(item, price);
 }
@@ -79,7 +79,7 @@ function sell(g: GameState, l: Listing, price: number, buyer: string, qty = 1): 
   }
   g.pendingFeedback.push({ at: g.hours + DAY_HOURS * between(1.5, 3.5), buyer, item: itemName(sold) });
   if (random() < 0.3) addFollowers(g, 1);
-  log(g, 'sale', `💸 ${buyer} bought ${itemName(sold)} for ${fmt(gross)} — ${fmt(net)} after fees and shipping.`, net);
+  log(g, 'sale', `💸 ${buyer} bought ${itemName(sold)} for ${fmt(gross)} — ${fmt(net)} after shipping.`, net);
 }
 
 /** Buyers come by; they buy at your price or send you an offer. */

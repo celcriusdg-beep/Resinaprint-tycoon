@@ -39,7 +39,6 @@ export const EVENTS: EventDef[] = [
   { id: 'reprint', icon: '🖨️', title: 'Reprint announced', days: 0, weight: 4, apply: (g) => { const s = pick(SET_IDS); addHype(g, s, 0.8); return `The publisher announced another print run of ${SETS[s].name}. Sealed prices dropped 20% — good time to buy, bad time to sell.`; } },
   { id: 'meta', icon: '🏆', title: 'Tournament results', days: 0, weight: 5, apply: (g) => { const c = startSpike(g, between(1.3, 2)); return `${c} won the big regional. Everyone wants ${c} cards now — prices jumped!`; } },
   { id: 'delays', icon: '🚚', title: 'Postal delays', days: 2, weight: 4, apply: () => 'The post is backed up: new orders take a day or two longer to arrive.' },
-  { id: 'feefree', icon: '🎉', title: 'Fee-free day', days: 1, weight: 4, apply: () => `The marketplace waives its ${Math.round(MARKET_FEE * 100)}% seller fee today. Good day to sell online!` },
   { id: 'scams', icon: '🚨', title: 'Scam wave', days: 3, weight: 3, apply: () => 'Lots of reports of private sellers not shipping. Be careful buying from accounts with low ratings.' },
   { id: 'boom', icon: '🔥', title: 'Buyers everywhere', days: 1, weight: 4, apply: () => `A big creator hyped ${pick(GAMES).name}: lots of new players are buying online today.` },
   { id: 'slump', icon: '🌧️', title: 'Quiet market', days: 2, weight: 4, apply: () => 'Payday is far away. Fewer buyers online for a couple of days.' },
@@ -59,8 +58,8 @@ export function eventBuyers(g: GameState): number {
   return id === 'boom' ? 1.5 : id === 'slump' ? 0.65 : 1;
 }
 
-export function feeRate(g: GameState): number {
-  return activeEvent(g)?.id === 'feefree' ? 0 : MARKET_FEE;
+export function feeRate(_g: GameState): number {
+  return MARKET_FEE;
 }
 
 function rollEvent(g: GameState): void {

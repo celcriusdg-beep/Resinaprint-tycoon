@@ -2,13 +2,14 @@ import { weighted } from './rng';
 import type { Company, Slab } from './types';
 
 // PSA and Beckett (BGS) grading. Fees and service levels are approximate 2026 prices;
-// turnaround is in shop days (one shop day = 4 real minutes).
+// turnaround is in game hours (one game hour = 20 real seconds) — the user asked for fast grading.
 
 export interface Tier {
   id: string;
   name: string;
   fee: number;
-  days: number;
+  /** Turnaround in game hours. */
+  hours: number;
 }
 
 export const COMPANIES: Record<Company, { name: string; full: string; tiers: Tier[]; blurb: string }> = {
@@ -17,9 +18,9 @@ export const COMPANIES: Record<Company, { name: string; full: string; tiers: Tie
     full: 'Professional Sports Authenticator',
     blurb: 'Whole grades 1–10. The PSA 10 carries the biggest premium on the market.',
     tiers: [
-      { id: 'value', name: 'Value', fee: 39.99, days: 6 },
-      { id: 'regular', name: 'Regular', fee: 79.99, days: 3 },
-      { id: 'express', name: 'Express', fee: 149, days: 1 },
+      { id: 'value', name: 'Value', fee: 39.99, hours: 4 },
+      { id: 'regular', name: 'Regular', fee: 79.99, hours: 2 },
+      { id: 'express', name: 'Express', fee: 149, hours: 0.5 },
     ],
   },
   BGS: {
@@ -27,9 +28,9 @@ export const COMPANIES: Record<Company, { name: string; full: string; tiers: Tie
     full: 'Beckett Grading Services',
     blurb: 'Half grades with four subgrades. Gem Mint 9.5 is the usual top. A Pristine 10 is worth about 5% less than a PSA 10, but a Black Label 10 (all four subgrades 10) is the holy grail: about 12× raw on chase cards.',
     tiers: [
-      { id: 'base', name: 'Base', fee: 17.95, days: 7 },
-      { id: 'standard', name: 'Standard', fee: 34.95, days: 4 },
-      { id: 'express', name: 'Express', fee: 79.95, days: 1 },
+      { id: 'base', name: 'Base', fee: 17.95, hours: 5 },
+      { id: 'standard', name: 'Standard', fee: 34.95, hours: 2.5 },
+      { id: 'express', name: 'Express', fee: 79.95, hours: 0.5 },
     ],
   },
 };

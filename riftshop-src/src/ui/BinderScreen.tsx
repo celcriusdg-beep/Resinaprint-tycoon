@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { CARD_BY_ID, RARITY_ORDER, SET_IDS, SETS, binderSets, gameName, hasFoil, kindBadge, kindLabel, rarityName, setCards, type GameId, type SetId } from '../data/cards';
-import { DAY_HOURS, fmt, marketMult, rawValue, singleValue } from '../game/economy';
+import { fmt, marketMult, rawValue, singleValue } from '../game/economy';
 import { COMPANIES, slabTitle } from '../game/grading';
 import { BUYLIST_RATE, sellToBuylist } from '../game/selling';
 import { rawCount, sendToGrading } from '../game/sim';
@@ -163,7 +163,7 @@ function Slabs() {
               <CardImage id={j.cardId} foil={j.foil} thumb />
               <div className="listing-info">
                 <b>{CARD_BY_ID[j.cardId].name}</b>
-                <span className="small"><b className={j.company === 'PSA' ? 'psa-txt' : 'bgs-txt'}>{j.company === 'PSA' ? 'PSA' : 'Beckett'}</b> {j.tier} · back in {left >= DAY_HOURS ? `${(left / DAY_HOURS).toFixed(1)} days` : `${left.toFixed(1)} h`}</span>
+                <span className="small"><b className={j.company === 'PSA' ? 'psa-txt' : 'bgs-txt'}>{j.company === 'PSA' ? 'PSA' : 'Beckett'}</b> {j.tier} · back in {left < 1 ? `${Math.max(1, Math.round(left * 60))} min` : `${left.toFixed(1)} h`}</span>
                 <div className="bar"><div style={{ width: `${(1 - left / total) * 100}%` }} /></div>
               </div>
             </div>
@@ -249,7 +249,7 @@ export function CardModal() {
           <div className="tiers">
             {COMPANIES[company].tiers.map((x) => (
               <button key={x.id} className={x.id === t.id ? 'on' : ''} onClick={() => setTier(x.id)}>
-                <b>{x.name}</b><span>{`${fmt(x.fee)} · ${x.days} day${x.days > 1 ? 's' : ''}`}</span>
+                <b>{x.name}</b><span>{`${fmt(x.fee)} · ${x.hours < 1 ? `${x.hours * 60} min` : `${x.hours} h`}`}</span>
               </button>
             ))}
           </div>
