@@ -1,6 +1,7 @@
 # Handoff: Rift Trader (was Rift Shop)
 
-A private, phone-first Riftbound **trading** game (since 28 Nov 2026; before that a card-shop tycoon) (the user plays it alone on an iPhone 17 Pro, as a PWA).
+A private, phone-first trading-card **trading** game (since 28 Nov 2026; before that a card-shop tycoon) (the user plays it alone on an iPhone 17 Pro, as a PWA).
+Since 29 Nov 2026 it covers **three games in one shared world**: Riftbound, One Piece and Magic: The Gathering (same money and reputation; shop, binder, stash, traders, fairs mix games, with game tabs).
 It replaced ATOMCORE (the nuclear tycoon), which was removed on 27 Nov 2026 and is still in git history
 (last commit containing it: the parent of the commit "Replace ATOMCORE with Rift Shop").
 
@@ -23,6 +24,14 @@ The cloud sandbox cannot reach Riot's CDN, so screenshots show the drawn card fa
 - Sealed: Origins and Unleashed pack/box/case from `github.com/ehreese/riftdex-data` (TCGplayer product ids 635366/635368/635369, 678149/678150/678152);
   all five sets' pack/box/case market prices come from riftdex-data by TCGplayer product id (see `TCG` in the build script). Release order: OGN, SFD, UNL, VEN, RAD.
 - Refresh: clone the four repos into `../.data/` and run `npm run data` in `riftshop-src/`.
+
+## One Piece + Magic data (`src/data/op.json`, `src/data/mtg.json`, built by `tools/build-tcg.py`)
+- Source: TCGCSV (daily dumps of TCGplayer catalog + market prices; categories 68 = One Piece, 1 = Magic). Needs network access to tcgcsv.com (allowed in this environment). Run `python3 tools/build-tcg.py` in `riftshop-src/`.
+- One Piece: every OPxx / EBxx booster set released so far that has a booster-box price (19 sets, ~2,900 printings). Box = 24 packs, case = 12 boxes, 12-card packs, no foil copies. kind from TCGplayer name tags: Alternate Art/Parallel → alt; Manga/SP/Gold/Treasure/Serial → over.
+- Magic: the Play Booster era (MKM … TRK, 19 sets) plus each set's **Collector Booster** as a pseudo-set `XXX-C` (`base: 'XXX'`, `collector: true`, 12 packs/box). kind: borderless/showcase/extended → alt; special foils (Surge, Neon, Galaxy, Serialized…) → over; Signed → sig. Japanese, tokens, art cards and promos skipped. `sane()` fixes outlier case/pack listings.
+- Compact rows `[id, name, number, set, rarity, kind, price, foil, tcgProductId, type]` are expanded in `cards.ts` (`GAMES`, `gameOf`, `binderSets`, `sealedSets`, `rarityName`, `kindLabel`, `kindBadge`, `productLabel`, `hasFoil`). Card pictures for OP/MTG = TCGplayer CDN photos.
+- Pull rates (`packs.ts`): Riftbound keeps its published structure. One Piece / Play / Collector boosters are approximate slot recipes; since exact print runs of chase cards aren't public, each set gets one factor k (`tune`): a card worth more than a quarter box shows up (quarter box / price)^k as often, with k solved so a box pays back about `BOX_RETURN` (1×) its market price on average. Older OP sets stay below 1× (sealed collector premium). `tests/tcg.test.ts` checks sizes, sets and EV.
+- Card prices now drift deterministically (`economy.cardDrift`: hash of save seed `g.marketSeed`, card, day; mean-reverting) so 12k cards don't bloat saves; `g.market.card` is no longer used. `cardsWorth` = per-day value-sorted index for quick random picks (traders, fair visitors).
 
 ## Game rules (src/game) — v10 "Rift Trader": a private person buying, selling and trading
 The user asked (28 Nov 2026) to delete the store, levels and milestones: you're not a shop, just someone getting serious about Riftbound. Shop-game saves (version < 10) start fresh; the old save is put in Backups ("Card shop save (old version)") by `store.ts`. Money stays in $ (user's choice).

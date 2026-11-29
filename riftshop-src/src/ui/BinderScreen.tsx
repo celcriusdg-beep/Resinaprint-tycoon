@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CARD_BY_ID, RARITY_ORDER, SET_IDS, SETS, kindLabel, setCards, type SetId } from '../data/cards';
+import { CARD_BY_ID, RARITY_ORDER, SET_IDS, SETS, binderSets, gameName, hasFoil, kindBadge, kindLabel, rarityName, setCards, type GameId, type SetId } from '../data/cards';
 import { DAY_HOURS, fmt, marketMult, rawValue, singleValue } from '../game/economy';
 import { COMPANIES, slabTitle } from '../game/grading';
 import { BUYLIST_RATE, sellToBuylist } from '../game/selling';
@@ -8,19 +8,20 @@ import type { Company, Item, Single } from '../game/types';
 import { Slab } from './visuals';
 import { act, tryAct, useStore } from '../store';
 import { CardImage, RARITY_COLOR } from './CardImage';
-import { Button, Modal, Section } from './common';
+import { Button, GameTabs, Modal, Section, SetSelect } from './common';
 import { ListSheet } from './ListSheet';
 
 type Filter = 'all' | 'owned' | 'missing';
 type Printing = 'all' | 'std' | 'alt' | 'over' | 'sig';
 
-const PRINTINGS: { id: Printing; label: string }[] = [
-  { id: 'all', label: 'All printings' },
-  { id: 'std', label: 'Regular' },
-  { id: 'alt', label: 'Alt art' },
-  { id: 'over', label: 'Overnumbered' },
-  { id: 'sig', label: 'Signed' },
-];
+function printings(game: GameId): { id: Printing; label: string }[] {
+  const list: { id: Printing; label: string }[] = [{ id: 'all', label: 'All printings' }, { id: 'std', label: 'Regular' }];
+  if (game === 'op') return [...list, { id: 'alt', label: 'Alt art' }, { id: 'over', label: 'Manga / SP / Gold' }];
+  if (game === 'mtg') return [...list, { id: 'alt', label: 'Borderless / Showcase' }, { id: 'over', label: 'Special foil' }, { id: 'sig', label: 'Signed' }];
+  return [...list, { id: 'alt', label: 'Alt art' }, { id: 'over', label: 'Overnumbered' }, { id: 'sig', label: 'Signed' }];
+}
+
+const PAGE = 150;
 type Sort = 'number' | 'value-desc' | 'value-asc' | 'name' | 'rarity' | 'owned';
 
 const SORTS: { id: Sort; label: string }[] = [
@@ -33,6 +34,8 @@ const SORTS: { id: Sort; label: string }[] = [
 ];
 
 const SORT_KEY = 'riftshop-binder-sort';
+const ORDER = new Map(SET_IDS.map((s, i) => [s, i]));
+const setOrder = (s: SetId) => ORDER.get(s) ?? 0;
 
 export function BinderScreen() {
   const [view, setView] = useState<'cards' | 'slabs'>('cards');
@@ -52,11 +55,22 @@ function Cards() {
   const g = useStore((s) => s.g);
   useStore((s) => s.rev);
   // Open on the set you own the most of.
-  const [set, setSet] = useState<SetId | 'ALL'>(() => {
+  const [set, setSetState] = useState<SetId | 'ALL'>(() => {
     const n: Record<string, number> = {};
-    for (const id of Object.keys(g.seen)) n[CARD_BY_ID[id].set] = (n[CARD_BY_ID[id].set] ?? 0) + 1;
+    for (const id of Object.keys(g.seen)) if (CARD_BY_ID[id]) n[CARD_BY_ID[id].set] = (n[CARD_BY_ID[id].set] ?? 0) + 1;
     return (Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] as SetId) ?? 'VEN';
   });
+  const [game, setGameState] = useState<GameId>(() => (set === 'ALL' ? 'rb' : SETS[set].game));
+  const [limit, setLimit] = useState(PAGE);
+  const setSet = (s: SetId | 'ALL') => { setSetState(s); setLimit(PAGE); };
+  const setGame = (x: GameId) => {
+    setGameState(x);
+    // Jump to the set of this game you own the most of, else its newest set.
+    const n: Record<string, number> = {};
+    for (const id of Object.keys(g.seen)) { const c = CARD_BY_ID[id]; if (c?.game === x) n[c.set] = (n[c.set] ?? 0) + 1; }
+    setSet((Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] as SetId) ?? binderSets(x)[0]);
+    setPrinting('all');
+  };
   const [filter, setFilter] = useState<Filter>('all');
   const [printing, setPrinting] = useState<Printing>('all');
   const [query, setQuery] = useState('');
@@ -64,7 +78,7 @@ function Cards() {
     try { return (localStorage.getItem(SORT_KEY) as Sort) || 'number'; } catch { return 'number'; }
   });
   const setSort = (v: Sort) => { setSortState(v); try { localStorage.setItem(SORT_KEY, v); } catch { /* ignore */ } };
-  const all = useMemo(() => (set === 'ALL' ? SET_IDS.flatMap((s) => setCards(s)) : setCards(set)), [set]);
+  const all = useMemo(() => (set === 'ALL' ? binderSets(game).flatMap((s) => setCards(s)) : setCards(set)), [set, game]);
   const owned = (id: string) => (g.cards[id]?.[0] ?? 0) + (g.cards[id]?.[1] ?? 0);
   const value = (id: string) => rawValue(g, id, false);
   const q = query.trim().toLowerCase();
@@ -79,7 +93,7 @@ function Cards() {
         case 'name': return a.name.localeCompare(b.name);
         case 'rarity': return RARITY_ORDER[b.rarity] - RARITY_ORDER[a.rarity] || value(b.id) - value(a.id);
         case 'owned': return owned(b.id) - owned(a.id) || value(b.id) - value(a.id);
-        default: return SET_IDS.indexOf(a.set) - SET_IDS.indexOf(b.set) || a.n - b.n || a.code.localeCompare(b.code);
+        default: return setOrder(a.set) - setOrder(b.set) || a.n - b.n || a.code.localeCompare(b.code);
       }
     });
   const base = all.filter((c) => c.kind === 'std');
@@ -87,36 +101,34 @@ function Cards() {
   const ownedValue = list.reduce((t, c) => t + (g.cards[c.id]?.[0] ?? 0) * rawValue(g, c.id, false) + (g.cards[c.id]?.[1] ?? 0) * rawValue(g, c.id, true), 0);
   return (
     <>
-      <div className="set-tabs">
-        <button className={set === 'ALL' ? 'on' : ''} onClick={() => setSet('ALL')}>All sets</button>
-        {SET_IDS.map((s) => (
-          <button key={s} className={s === set ? 'on' : ''} onClick={() => setSet(s)}>{SETS[s].name}</button>
-        ))}
+      <GameTabs value={game} onPick={(x) => x !== 'all' && setGame(x)} />
+      <div className="binder-tools">
+        <SetSelect sets={binderSets(game)} value={set} onPick={setSet} all={`All ${gameName(game)} sets`} />
       </div>
       <div className="binder-head">
         <div>
-          <b>{set === 'ALL' ? 'All sets' : SETS[set].name}</b>
-          <div className="muted small">{have}/{base.length} regular cards · {all.filter((c) => c.kind === 'alt' && g.seen[c.id]).length}/{all.filter((c) => c.kind === 'alt').length} alt art · {all.filter((c) => (c.kind === 'over' || c.kind === 'sig') && g.seen[c.id]).length}/{all.filter((c) => c.kind === 'over' || c.kind === 'sig').length} overnumbered</div>
+          <b>{set === 'ALL' ? `All ${gameName(game)} sets` : SETS[set].name}</b>
+          <div className="muted small">{have}/{base.length} regular cards · {all.filter((c) => c.kind === 'alt' && g.seen[c.id]).length}/{all.filter((c) => c.kind === 'alt').length} alt art · {all.filter((c) => (c.kind === 'over' || c.kind === 'sig') && g.seen[c.id]).length}/{all.filter((c) => c.kind === 'over' || c.kind === 'sig').length} {game === 'rb' ? 'overnumbered' : 'special'}</div>
           <div className="bar"><div style={{ width: `${(have / Math.max(1, base.length)) * 100}%` }} /></div>
         </div>
         <div className="seg">
-          {(['all', 'owned', 'missing'] as Filter[]).map((f) => <button key={f} className={f === filter ? 'on' : ''} onClick={() => setFilter(f)}>{f}</button>)}
+          {(['all', 'owned', 'missing'] as Filter[]).map((f) => <button key={f} className={f === filter ? 'on' : ''} onClick={() => { setFilter(f); setLimit(PAGE); }}>{f}</button>)}
         </div>
       </div>
       <div className="seg scroll">
-        {PRINTINGS.map((p) => (
-          <button key={p.id} className={p.id === printing ? (p.id === 'over' || p.id === 'sig' ? 'on gold' : 'on') : ''} onClick={() => setPrinting(p.id)}>{p.label}</button>
+        {printings(game).map((p) => (
+          <button key={p.id} className={p.id === printing ? (p.id === 'over' || p.id === 'sig' ? 'on gold' : 'on') : ''} onClick={() => { setPrinting(p.id); setLimit(PAGE); }}>{p.label}</button>
         ))}
       </div>
       <div className="binder-tools">
-        <input className="search" type="search" placeholder="Search name or code" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input className="search" type="search" placeholder="Search name or code" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }} />
         <select className="sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort">
           {SORTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>
       </div>
       <div className="muted small">{list.length} cards{ownedValue > 0 ? ` · your copies worth ${fmt(ownedValue)}` : ''}</div>
       <div className="grid3">
-        {list.map((c) => {
+        {list.slice(0, limit).map((c) => {
           const n = owned(c.id);
           return (
             <div className="slot" key={c.id} onClick={() => useStore.getState().showCard(c.id)}>
@@ -124,12 +136,13 @@ function Cards() {
               <span className="tag">{fmt(value(c.id))}</span>
               {n > 0 && <span className="count">×{n}</span>}
               {!g.seen[c.id] && <span className="code">{c.code.split('/')[0]}</span>}
-              {c.kind !== 'std' && <span className={`kind-badge ${c.kind}`}>{c.kind === 'sig' ? 'SIGNED' : c.kind === 'over' ? 'OVERNUMBERED' : 'ALT ART'}</span>}
+              {c.kind !== 'std' && <span className={`kind-badge ${c.kind}`}>{kindBadge(c)}</span>}
             </div>
           );
         })}
         {list.length === 0 && <p className="muted small">No cards match.</p>}
       </div>
+      {list.length > limit && <Button wide onClick={() => setLimit((n) => n + PAGE * 2)}>Show more ({list.length - limit} left)</Button>}
     </>
   );
 }
@@ -197,13 +210,13 @@ export function CardModal() {
       <div className="card-detail">
         <CardImage id={id} foil={c.kind !== 'std'} />
         <div className="cd-info">
-          <span className="pill" style={{ background: RARITY_COLOR[c.rarity] }}>{c.rarity}</span>
-          {c.kind !== 'std' && <span className="pill gold">{kindLabel(c.kind)}</span>}
-          <div className="muted small">{SETS[c.set].name} · {c.code} · {c.type}{c.domains.length ? ` · ${c.domains.join('/')}` : ''}</div>
+          <span className="pill" style={{ background: RARITY_COLOR[c.rarity] }}>{rarityName(c)}</span>
+          {c.kind !== 'std' && <span className="pill gold">{kindLabel(c)}</span>}
+          <div className="muted small">{gameName(c.game)} · {SETS[c.set].name} · {[c.code, c.type, c.domains.join('/')].filter(Boolean).join(' · ')}</div>
           <div className="price-big">{fmt(rawValue(g, id, false))}</div>
           <div className="muted small">
             Real TCGplayer price {fmt(c.price)}{c.est ? ' (estimated)' : ''} · in-game market {trend >= 1 ? '+' : ''}{Math.round((trend - 1) * 100)}%
-            {c.kind === 'std' && <> · foil {fmt(rawValue(g, id, true))}</>}
+            {c.kind === 'std' && hasFoil(c) && <> · foil {fmt(rawValue(g, id, true))}</>}
           </div>
         </div>
       </div>

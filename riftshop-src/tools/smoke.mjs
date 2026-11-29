@@ -166,6 +166,40 @@ await page.evaluate(() => document.querySelector('.content').scrollTo(0, 0));
 await shot('14-home');
 check('no sideways scroll', await g(() => document.querySelector('.content').scrollWidth <= document.querySelector('.content').clientWidth));
 
+// One Piece and Magic: shop by game, open a Magic Collector pack, browse the One Piece binder
+await tab('Shop');
+await click('Sealed', '.web-tabs button');
+check('magic tab', await click('Magic', '.game-tabs button'));
+await wait(300);
+await page.selectOption('.set-select', 'FDN-C');
+await wait(300);
+await shot('15-shop-magic');
+check('collector box listed', await g(() => document.querySelector('.web-list')?.textContent.includes('Collector Booster Box (12 packs)')));
+await page.evaluate(() => { const s = window.__store; s.getState().g.sealed['FDN-C:pack'] = 1; s.getState().g.sealed['OP13:box'] = 1; s.setState({ rev: s.getState().rev + 1 }); });
+await tab('Stash');
+await wait(300);
+await shot('16-stash-multi');
+check('open magic pack', await page.evaluate(() => {
+  const set = [...document.querySelectorAll('.sealed-set')].find((x) => x.textContent.includes('Foundations Collector'));
+  const b = set && [...set.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Open');
+  if (!b) return false; b.click(); return true;
+}));
+await wait(500);
+await page.click('.tear-pack', { force: true });
+await wait(400);
+await click('Show all');
+await wait(400);
+await shot('17-magic-pulls');
+check('15 magic cards', await g(() => document.querySelector('.summary')?.textContent.includes('15 cards') || document.querySelectorAll('.summary-grid .slot').length >= 15));
+await click('Done');
+await wait(300);
+await tab('Binder');
+await wait(300);
+check('one piece binder', await click('One Piece', '.game-tabs button'));
+await wait(400);
+await shot('18-binder-op');
+check('binder capped', await g(() => document.querySelectorAll('.grid3 .slot').length > 0 && document.querySelectorAll('.grid3 .slot').length <= 150));
+
 // An old card-shop save starts fresh and is kept in backups
 const ctx2 = await browser.newContext({ ...devices['iPhone 13'] });
 await ctx2.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('riftshop-save-v1', JSON.stringify({ version: 6, cash: 7000, level: 8, day: 19, cards: {}, slabs: [], shelf: [], display: [], savedAt: Date.now() })); } });

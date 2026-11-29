@@ -1,4 +1,4 @@
-import { SET_IDS, SETS, type SetId } from '../data/cards';
+import { GAMES, SET_IDS, SETS, type SetId } from '../data/cards';
 import { DAY_HOURS, MARKET_FEE, fmt } from './economy';
 import { between, pick, random, weighted } from './rng';
 import { tier } from './reputation';
@@ -36,12 +36,12 @@ export interface EventDef {
 export const EVENTS: EventDef[] = [
   { id: 'viral', icon: '📈', title: 'Viral pull video', days: 0, weight: 6, apply: (g) => { const s = pick(SET_IDS); addHype(g, s, 1.3); return `Someone pulled a monster card on stream. ${SETS[s].name} packs and boxes are up 30%!`; } },
   { id: 'spoilers', icon: '🔮', title: 'Spoiler season', days: 0, weight: 5, apply: (g) => { const s = pick(SET_IDS); addHype(g, s, 1.15); return `New spoilers have everyone talking about ${SETS[s].name}: sealed up 15%.`; } },
-  { id: 'reprint', icon: '🖨️', title: 'Reprint announced', days: 0, weight: 4, apply: (g) => { const s = pick(SET_IDS); addHype(g, s, 0.8); return `Riot announced another print run of ${SETS[s].name}. Sealed prices dropped 20% — good time to buy, bad time to sell.`; } },
+  { id: 'reprint', icon: '🖨️', title: 'Reprint announced', days: 0, weight: 4, apply: (g) => { const s = pick(SET_IDS); addHype(g, s, 0.8); return `The publisher announced another print run of ${SETS[s].name}. Sealed prices dropped 20% — good time to buy, bad time to sell.`; } },
   { id: 'meta', icon: '🏆', title: 'Tournament results', days: 0, weight: 5, apply: (g) => { const c = startSpike(g, between(1.3, 2)); return `${c} won the big regional. Everyone wants ${c} cards now — prices jumped!`; } },
   { id: 'delays', icon: '🚚', title: 'Postal delays', days: 2, weight: 4, apply: () => 'The post is backed up: new orders take a day or two longer to arrive.' },
   { id: 'feefree', icon: '🎉', title: 'Fee-free day', days: 1, weight: 4, apply: () => `The marketplace waives its ${Math.round(MARKET_FEE * 100)}% seller fee today. Good day to sell online!` },
   { id: 'scams', icon: '🚨', title: 'Scam wave', days: 3, weight: 3, apply: () => 'Lots of reports of private sellers not shipping. Be careful buying from accounts with low ratings.' },
-  { id: 'boom', icon: '🔥', title: 'Buyers everywhere', days: 1, weight: 4, apply: () => 'A big creator hyped Riftbound: lots of new players are buying online today.' },
+  { id: 'boom', icon: '🔥', title: 'Buyers everywhere', days: 1, weight: 4, apply: () => `A big creator hyped ${pick(GAMES).name}: lots of new players are buying online today.` },
   { id: 'slump', icon: '🌧️', title: 'Quiet market', days: 2, weight: 4, apply: () => 'Payday is far away. Fewer buyers online for a couple of days.' },
   { id: 'popupfair', icon: '🎪', title: 'Pop-up card fair', days: 1, weight: 3, apply: () => 'A pop-up card fair is happening in town today! Check Meetups on the Sell tab.' },
 ];
@@ -78,7 +78,7 @@ function rollEvent(g: GameState): void {
 /** Pre-order price per unit at Riftside Games: a little under MSRP. */
 export function preorderPrice(set: SetId, kind: SealedKind): number {
   const box = SETS[set].msrpBox * 0.97;
-  return Math.round((kind === 'case' ? box * 6 : box) * 100) / 100;
+  return Math.round((kind === 'case' ? box * SETS[set].perCase : box) * 100) / 100;
 }
 
 /** Boxes you may pre-order per launch (a case counts as 6). */
@@ -87,7 +87,7 @@ export function preorderLimit(g: GameState): number {
 }
 
 export function preordered(g: GameState): number {
-  return g.preorders.reduce((n, p) => n + p.qty * (p.sealed === 'case' ? 6 : 1), 0);
+  return g.preorders.reduce((n, p) => n + p.qty * (p.sealed === 'case' ? SETS[p.set].perCase : 1), 0);
 }
 
 export function preorder(g: GameState, kind: 'box' | 'case'): string | null {
@@ -106,7 +106,7 @@ export function preorder(g: GameState, kind: 'box' | 'case'): string | null {
 }
 
 function scheduleRelease(g: GameState): void {
-  const set = weighted(SET_IDS.map((s, i) => [s, 1 + i * 0.5] as [SetId, number]));
+  const set = weighted(SET_IDS.filter((s) => !SETS[s].collector).map((s) => [s, (SETS[s].date ?? '2026') >= '2025' ? 3 : 1] as [SetId, number]));
   g.release = { set, day: g.day + 3 };
   notify(g, '📦', `${SETS[set].name} restock in 3 days`, `A new print run of ${SETS[set].name} lands on day ${g.release.day}. Riftside Games takes pre-orders at ${fmt(preorderPrice(set, 'box'))} a box (Shop tab). On launch day everyone wants it and prices jump.`);
   log(g, 'info', `📦 ${SETS[set].name} restock on day ${g.release.day} — pre-orders open.`);

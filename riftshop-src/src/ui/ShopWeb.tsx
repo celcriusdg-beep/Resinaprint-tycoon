@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { CARD_BY_ID, CARDS, SET_IDS, SETS, type SetId } from '../data/cards';
+import { CARD_BY_ID, CARDS, GAMES, SETS, gameName, hasFoil, kindLabel, productLabel, rarityName, sealedSets, type GameId, type SetId } from '../data/cards';
 import { DAY_HOURS, fmt, productValue, rawValue, sealedValue } from '../game/economy';
 
 /** "1–3 h" / "8–16 h" delivery labels. */
@@ -22,7 +22,7 @@ import { tier } from '../game/reputation';
 import type { Product, SealedKind } from '../game/types';
 import { act, tryAct, useStore } from '../store';
 import { CardImage } from './CardImage';
-import { Button, Modal, Pct } from './common';
+import { Button, GameTabs, Modal, Pct, SetSelect, useRemembered } from './common';
 import { VaultsSection } from './ExtrasUI';
 import { ProductImage, Slab } from './visuals';
 
@@ -87,13 +87,14 @@ function PreorderBanner() {
 
 function SealedBrowse() {
   const g = useStore((s) => s.g);
-  const [set, setSet] = useState<SetId>('VEN');
+  const [game, setGame] = useRemembered<GameId>('riftshop-shop-game', () => 'rb');
+  const [picked, setSet] = useState<SetId | null>(null);
+  const set = picked && SETS[picked]?.game === game ? picked : sealedSets(game)[0];
   const [open, setOpen] = useState<{ set: SetId; kind: SealedKind } | null>(null);
   return (
     <>
-      <div className="set-tabs">
-        {SET_IDS.slice().reverse().map((s) => <button key={s} className={s === set ? 'on' : ''} onClick={() => setSet(s)}>{SETS[s].name}</button>)}
-      </div>
+      <GameTabs value={game} onPick={(x) => { if (x !== 'all') { setGame(x); setSet(null); } }} />
+      <div className="binder-tools"><SetSelect sets={sealedSets(game)} value={set} onPick={(s) => s !== 'ALL' && setSet(s)} /></div>
       <div className="web-list">
         {KINDS.map((kind) => {
           const all = sealedOffers(g, set, kind);
@@ -104,8 +105,8 @@ function SealedBrowse() {
             <button key={kind} className="web-item" onClick={() => setOpen({ set, kind })}>
               <div className="web-thumb"><ProductImage set={set} kind={kind} /></div>
               <div className="web-info">
-                <b>{SETS[set].name} {kind === 'pack' ? 'Booster Pack' : kind === 'box' ? 'Booster Display (24 packs)' : 'Booster Case (6 displays)'}</b>
-                <span className="muted small">Market {fmt(mkt)} · MSRP {fmt(kind === 'pack' ? SETS[set].msrpPack : kind === 'box' ? SETS[set].msrpBox : SETS[set].msrpBox * 6)}</span>
+                <b>{SETS[set].name} {productLabel(set, kind)}</b>
+                <span className="muted small">Market {fmt(mkt)} · MSRP {fmt(kind === 'pack' ? SETS[set].msrpPack : kind === 'box' ? SETS[set].msrpBox : SETS[set].msrpBox * SETS[set].perCase)}</span>
                 {offers.length ? <span className="small">from <b>{fmt(offers[0].price)}</b> <Pct price={offers[0].price} value={mkt} mode="buy" /> · {offers.length} offer{offers.length > 1 ? 's' : ''}</span> : <span className="small down">Sold out everywhere today</span>}
                 {b2b && <span className="muted small">🔒 wholesale {fmt(b2b.price)} for Pro sellers</span>}
               </div>
@@ -123,10 +124,12 @@ function SealedBrowse() {
 function SinglesBrowse() {
   const g = useStore((s) => s.g);
   const [q, setQ] = useState('');
+  const [game, setGame] = useRemembered<GameId | 'all'>('riftshop-singles-game', () => 'all');
   const [card, setCard] = useState<string | null>(null);
-  const deals = useMemo(() => bestSingleDeals(g, 3, 24), [g.day]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allDeals = useMemo(() => bestSingleDeals(g, 3, 60), [g.day]); // eslint-disable-line react-hooks/exhaustive-deps
+  const deals = allDeals.filter((o) => game === 'all' || (o.product.kind === 'single' && CARD_BY_ID[o.product.cardId].game === game)).slice(0, 24);
   const query = q.trim().toLowerCase();
-  const results = query.length >= 2 ? CARDS.filter((c) => c.name.toLowerCase().includes(query) || c.code.toLowerCase().includes(query)).slice(0, 40) : [];
+  const results = query.length >= 2 ? CARDS.filter((c) => (game === 'all' || c.game === game) && (c.name.toLowerCase().includes(query) || c.code.toLowerCase().includes(query))).slice(0, 60) : [];
   const row = (cardId: string, foil: boolean, from?: number) => {
     const c = CARD_BY_ID[cardId];
     const mkt = rawValue(g, cardId, foil);
@@ -135,7 +138,7 @@ function SinglesBrowse() {
         <div className="web-thumb card"><CardImage id={cardId} foil={foil} thumb /></div>
         <div className="web-info">
           <b>{c.name}</b>
-          <span className="muted small">{SETS[c.set].name} · {c.code} · {c.kind === 'std' ? c.rarity : c.kind === 'alt' ? 'Alt art' : c.kind === 'over' ? 'Overnumbered' : 'Signed'}</span>
+          <span className="muted small">{GAMES.find((x) => x.id === c.game)!.icon} {SETS[c.set].name} · {c.code} · {kindLabel(c) || rarityName(c)}</span>
           <span className="small">Market {fmt(mkt)}{from !== undefined && <> · from <b>{fmt(from)}</b> <Pct price={from} value={mkt} mode="buy" /></>}</span>
         </div>
         <span className="chev">›</span>
@@ -144,7 +147,8 @@ function SinglesBrowse() {
   };
   return (
     <>
-      <input className="search" type="search" placeholder="Search a card name or code…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <GameTabs value={game} onPick={setGame} all />
+      <input className="search" type="search" placeholder={`Search ${game === 'all' ? 'any' : gameName(game)} card name or code…`} value={q} onChange={(e) => setQ(e.target.value)} />
       {query.length >= 2 ? (
         <div className="web-list">
           {results.map((c) => row(c.id, c.kind !== 'std'))}
@@ -167,7 +171,7 @@ function CardOffers({ cardId, onClose }: { cardId: string; onClose: () => void }
   const [foil, setFoil] = useState(c.kind !== 'std');
   return (
     <OffersSheet title={c.name} offers={singleOffers(g, cardId, foil)} market={rawValue(g, cardId, foil)} onClose={onClose}
-      top={c.kind === 'std' ? (
+      top={c.kind === 'std' && hasFoil(c) ? (
         <div className="seg">{[false, true].map((f) => <button key={String(f)} className={f === foil ? 'on' : ''} onClick={() => setFoil(f)}>{f ? 'Foil' : 'Regular'} · {fmt(rawValue(g, cardId, f))}</button>)}</div>
       ) : undefined} />
   );

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CARD_BY_ID, SETS, preloadCards } from '../data/cards';
+import { CARD_BY_ID, SETS, kindLabel, preloadCards, rarityName } from '../data/cards';
 import { fmt, rawValue } from '../game/economy';
 import type { Pull } from '../game/packs';
 import { useStore } from '../store';
@@ -57,7 +57,7 @@ export function PackOpening() {
         <div className="summary">
           <b>Best pulls from {opening.packs.length} packs</b>
           {grid(byValue(opening.packs.flat()).slice(0, 15))}
-          <p>Total value <b>{fmt(totalAll)}</b> ({opening.packs.length * 14} cards)</p>
+          <p>Total value <b>{fmt(totalAll)}</b> ({opening.packs.flat().length} cards)</p>
           <Button kind="primary" onClick={close}>Done</Button>
         </div>
       ) : !torn ? (
@@ -73,7 +73,7 @@ export function PackOpening() {
           </div>
           <div className="reveal-info">
             <b>{CARD_BY_ID[current.cardId].name}</b>
-            <span>{CARD_BY_ID[current.cardId].rarity}{current.foil && CARD_BY_ID[current.cardId].kind === 'std' ? ' · Foil' : ''} · {fmt(rawValue(g, current.cardId, current.foil))}</span>
+            <span>{rarityName(CARD_BY_ID[current.cardId])}{kindLabel(CARD_BY_ID[current.cardId]) ? ` · ${kindLabel(CARD_BY_ID[current.cardId])}` : ''}{current.foil && CARD_BY_ID[current.cardId].kind === 'std' ? ' · Foil' : ''} · {fmt(rawValue(g, current.cardId, current.foil))}</span>
           </div>
           <p className="muted small">Tap for the next card ({shown + 1}/{cards.length})</p>
           <Button small kind="ghost" onClick={() => setShown(cards.length)}>Show all</Button>

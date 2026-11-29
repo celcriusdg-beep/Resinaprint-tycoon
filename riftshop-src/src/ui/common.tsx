@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { act, useStore } from '../store';
 import { fmt } from '../game/economy';
 import { vsMarket } from '../game/extras';
+import { GAMES, SETS, type GameId, type SetId } from '../data/cards';
 
 export function Button({ children, onClick, kind = 'default', disabled, small, wide }: {
   children: ReactNode; onClick?: () => void; kind?: 'default' | 'primary' | 'danger' | 'ghost' | 'gold'; disabled?: boolean; small?: boolean; wide?: boolean;
@@ -154,5 +155,32 @@ export function PriceSteps({ price, market, onChange }: { price: number; market:
       <button className="mkt" onClick={() => set(market)}>Market</button>
       {STEPS.slice(3).map((x) => <button key={x} className="plus" onClick={() => set(price * (1 + x))}>+{Math.round(x * 100)}%</button>)}
     </div>
+  );
+}
+
+/** Riftbound / One Piece / Magic tabs; the choice is remembered per screen. */
+export function GameTabs({ value, onPick, all }: { value: GameId | 'all'; onPick: (g: GameId | 'all') => void; all?: boolean }) {
+  return (
+    <div className="set-tabs game-tabs">
+      {all && <button className={value === 'all' ? 'on' : ''} onClick={() => onPick('all')}>All games</button>}
+      {GAMES.map((x) => <button key={x.id} className={x.id === value ? 'on' : ''} onClick={() => onPick(x.id)}>{x.icon} {x.name}</button>)}
+    </div>
+  );
+}
+
+export function useRemembered<T extends string>(key: string, initial: () => T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => {
+    try { return (localStorage.getItem(key) as T) || initial(); } catch { return initial(); }
+  });
+  return [v, (next: T) => { setV(next); try { localStorage.setItem(key, next); } catch { /* ignore */ } }];
+}
+
+/** A dropdown of sets. */
+export function SetSelect({ sets, value, onPick, all }: { sets: SetId[]; value: SetId | 'ALL'; onPick: (s: SetId | 'ALL') => void; all?: string }) {
+  return (
+    <select className="sort set-select" value={value} onChange={(e) => onPick(e.target.value as SetId)} aria-label="Set">
+      {all && <option value="ALL">{all}</option>}
+      {sets.map((s) => <option key={s} value={s}>{SETS[s].name}</option>)}
+    </select>
   );
 }

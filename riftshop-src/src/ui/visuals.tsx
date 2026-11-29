@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CARD_BY_ID, SETS, productImage, type SetId } from '../data/cards';
+import { CARD_BY_ID, SETS, gameName, kindBadge, productImage, rarityName, type SetId } from '../data/cards';
 import type { SealedKind, Single, Slab as SlabT } from '../game/types';
 import { PSA_LABEL, bgsLabel } from '../game/grading';
 import { CardImage } from './CardImage';
@@ -35,7 +35,7 @@ export function Slab({ s, small }: { s: Single & { slab: SlabT }; small?: boolea
   const c = CARD_BY_ID[s.cardId];
   const slab = s.slab;
   const year = '2026';
-  const variant = c.kind === 'sig' ? 'SIGNATURE' : c.kind === 'over' ? 'OVERNUMBERED' : c.kind === 'alt' ? 'ALT ART' : s.foil ? 'FOIL' : c.rarity.toUpperCase();
+  const variant = c.kind !== 'std' ? kindBadge(c) : s.foil ? 'FOIL' : rarityName(c).toUpperCase();
   if (slab.company === 'PSA') {
     return (
       <div className={`slab psa${small ? ' small' : ''}`}>
@@ -66,7 +66,7 @@ export function Slab({ s, small }: { s: Single & { slab: SlabT }; small?: boolea
       <div className="bgs-label">
         <div className="bgs-top">
           <div className="bgs-left">
-            <span>{year} Riftbound {SETS[c.set].name}</span>
+            <span>{SETS[c.set].date?.slice(0, 4) ?? year} {gameName(c.game)} {SETS[c.set].name}</span>
             <b>{c.name}</b>
             <span>{variant} · {c.code.split('/')[0]}</span>
           </div>

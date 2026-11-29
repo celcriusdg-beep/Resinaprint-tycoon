@@ -213,6 +213,8 @@ export interface GameState {
   meetup: Meetup | null;
   /** Meetup days already attended. */
   attended: number[];
+  /** Seeds each card's daily price drift (see economy.cardDrift). */
+  marketSeed: number;
   market: { card: Record<string, number>; sealed: Partial<Record<SetId, number>>; spike: Spike | null };
   hype: Partial<Record<SetId, number>>;
   event: { id: string; until: number; text: string } | null;

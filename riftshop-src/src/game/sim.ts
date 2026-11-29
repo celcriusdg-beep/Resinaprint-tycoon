@@ -1,4 +1,4 @@
-import { BOXES_PER_CASE, CARD_BY_ID, CARDS, PACKS_PER_BOX, SET_IDS, SETS, type SetId } from '../data/cards';
+import { CARD_BY_ID, CARDS, GAMES, SET_IDS, SETS, kindLabel, type SetId } from '../data/cards';
 import { DAY_HOURS, fmt, itemValue, rawValue, sealedValue, singleValue } from './economy';
 import { COMPANIES, rollGrade, slabTitle } from './grading';
 import { openPack, type Pull } from './packs';
@@ -37,6 +37,7 @@ export function newGame(): GameState {
     tradeInbox: [],
     meetup: null,
     attended: [],
+    marketSeed: Math.floor(random() * 1e9),
     market: { card: {}, sealed: {}, spike: null },
     hype: {},
     event: null,
@@ -59,6 +60,9 @@ export function newGame(): GameState {
 export function migrate(raw: Record<string, unknown>): GameState {
   const g = { ...newGame(), ...raw } as GameState;
   g.stats = { ...newGame().stats, ...(raw.stats as object) };
+  // Per-card market moves are now worked out, not saved.
+  g.market = { ...g.market, card: {} };
+  if (typeof raw.marketSeed !== 'number') g.marketSeed = Math.floor(random() * 1e9);
   g.version = SAVE_VERSION;
   return g;
 }
@@ -97,7 +101,8 @@ export function sealedName(set: SetId, kind: SealedKind, qty = 1): string {
 
 export function singleName(s: Pick<Single, 'cardId' | 'foil' | 'slab'>): string {
   const c = CARD_BY_ID[s.cardId];
-  return `${c.name}${s.foil && c.kind === 'std' ? ' (foil)' : ''}${s.slab ? ` · ${slabTitle(s.slab)}` : ''}`;
+  const tag = c.kind !== 'std' && c.game !== 'rb' ? ` (${kindLabel(c).split(' /')[0]})` : '';
+  return `${c.name}${tag}${s.foil && c.kind === 'std' ? ' (foil)' : ''}${s.slab ? ` · ${slabTitle(s.slab)}` : ''}`;
 }
 
 export function itemName(it: Item): string {
@@ -181,11 +186,11 @@ export function openSealed(g: GameState, set: SetId, kind: SealedKind): Pull[] |
   if ((g.sealed[key] ?? 0) <= 0) return null;
   addSealed(g, key, -1);
   if (kind === 'case') {
-    addSealed(g, `${set}:box`, BOXES_PER_CASE);
+    addSealed(g, `${set}:box`, SETS[set].perCase);
     return [];
   }
   if (kind === 'box') {
-    addSealed(g, `${set}:pack`, PACKS_PER_BOX);
+    addSealed(g, `${set}:pack`, SETS[set].perBox);
     return [];
   }
   const pulls = openPack(set);
@@ -278,18 +283,11 @@ export function endOfDay(g: GameState): void {
   openEvents(g);
 }
 
-/** Daily market movement: a random walk pulled back towards the real price, plus meta spikes. */
+/** Daily market movement for sealed product (cards drift in economy.cardDrift), plus meta spikes. */
 export function driftMarket(g: GameState): void {
-  for (const c of CARDS) {
-    const m = g.market.card[c.id] ?? 1;
-    let next = m * Math.exp(gauss() * (c.price > 20 ? 0.035 : 0.05));
-    next += (1 - next) * 0.08;
-    next = Math.max(0.4, Math.min(3, next));
-    if (Math.abs(next - 1) < 0.005) delete g.market.card[c.id];
-    else g.market.card[c.id] = Math.round(next * 1000) / 1000;
-  }
-  SET_IDS.forEach((s, i) => {
-    const age = SET_IDS.length - 1 - i;
+  SET_IDS.forEach((s) => {
+    // Older sets slowly appreciate.
+    const age = Math.max(0, 2026 - parseInt(SETS[s].date?.slice(0, 4) ?? '2026', 10)) + (SETS[s].game === 'rb' ? 4 - Math.min(4, SET_IDS.indexOf(s)) : 0);
     const m = g.market.sealed[s] ?? 1;
     g.market.sealed[s] = Math.round(Math.max(0.6, Math.min(2.5, m * Math.exp(gauss() * 0.02 + age * 0.0015))) * 1000) / 1000;
   });
@@ -298,10 +296,25 @@ export function driftMarket(g: GameState): void {
   if (!g.market.spike && random() < 0.18) startSpike(g, between(1.3, 2.2));
 }
 
+/** Characters / cards that can get hot in each game. */
+const hot = new Map<string, string[]>();
+export function hotNames(game: (typeof GAMES)[number]['id']): string[] {
+  let list = hot.get(game);
+  if (!list) { list = findHotNames(game); hot.set(game, list); }
+  return list;
+}
+
+function findHotNames(game: (typeof GAMES)[number]['id']): string[] {
+  if (game === 'rb') return [...new Set(CARDS.filter((c) => c.game === 'rb' && c.type === 'Legend' && c.kind === 'std').map((c) => c.name.split(' - ')[0].split(',')[0]))];
+  const top = CARDS.filter((c) => c.game === game && c.kind === 'std' && (c.rarity === 'Epic' || c.rarity === 'Showcase') && c.price >= 1);
+  return [...new Set(top.map((c) => c.name))];
+}
+
 export function startSpike(g: GameState, factor: number): string {
-  const champ = pick(CARDS.filter((c) => c.type === 'Legend' && c.kind === 'std')).name.split(' - ')[0].split(',')[0];
+  const game = pick(GAMES).id;
+  const champ = pick(hotNames(game));
   g.market.spike = { champion: champ, factor: Math.round(factor * 100) / 100, until: g.day + 2 + Math.floor(random() * 4) };
-  log(g, 'info', `📈 Meta shake-up: ${champ} decks are winning everything — ${champ} cards are up ${Math.round((factor - 1) * 100)}%.`);
+  log(g, 'info', `📈 Meta shake-up: ${champ} is winning everything — ${champ} cards are up ${Math.round((factor - 1) * 100)}%.`);
   return champ;
 }
 

@@ -93,7 +93,7 @@ function FirstRun() {
   const close = () => useStore.getState().g.hours < 0.5 && (useStore.getState().g.hours = 0.5);
   return (
     <Modal title="Rift Trader" onClose={close}>
-      <p>You're not a shop — just you, <b>$800</b>, 6 Vendetta packs and a plan to get serious about Riftbound.</p>
+      <p>You're not a shop — just you, <b>$800</b>, 6 Vendetta packs and a plan to get serious about trading cards — Riftbound, One Piece and Magic.</p>
       <ul className="howto">
         <li>🛒 Buy from stores, resellers, private sellers and (later) wholesalers on the marketplace. Compare prices, shipping and seller ratings.</li>
         <li>💸 Sell online at your price — buyers buy or make offers. Or go to trade nights and card fairs and haggle in person.</li>

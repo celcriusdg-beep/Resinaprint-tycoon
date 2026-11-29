@@ -84,13 +84,13 @@ export interface WebOffer {
 
 function msrp(set: SetId, kind: SealedKind): number {
   const s = SETS[set];
-  return kind === 'pack' ? s.msrpPack : kind === 'box' ? s.msrpBox : s.msrpBox * 6;
+  return kind === 'pack' ? s.msrpPack : kind === 'box' ? s.msrpBox : s.msrpBox * s.perCase;
 }
 
 /** B2B price per unit. */
 export function wholesale(g: GameState, set: SetId, kind: SealedKind): number {
   const box = Math.max(SETS[set].msrpBox * 0.62, sealedValue(g, set, 'box') * 0.7);
-  return kind === 'case' ? box * 6 * 0.97 : box;
+  return kind === 'case' ? box * SETS[set].perCase * 0.97 : box;
 }
 
 /** Everyone selling this sealed product today, cheapest first. */
@@ -164,6 +164,7 @@ export function singleOffers(g: GameState, cardId: string, foil: boolean): WebOf
 export function bestSingleDeals(g: GameState, min = 3, limit = 30): WebOffer[] {
   const out: WebOffer[] = [];
   for (const c of CARDS) {
+    if (c.price < min * 0.5) continue;
     const foil = c.kind !== 'std';
     if (rawValue(g, c.id, foil) < min) continue;
     const o = singleOffers(g, c.id, foil).find((x) => x.product.kind === 'single' && !x.product.grade);

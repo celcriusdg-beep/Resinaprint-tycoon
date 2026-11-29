@@ -1,4 +1,4 @@
-import { CARD_BY_ID, SETS, type Card, type SetId } from '../data/cards';
+import { CARD_BY_ID, CARDS, SETS, type Card, type GameId, type SetId } from '../data/cards';
 import type { GameState, Item, Product, SealedKind, Single } from './types';
 import { slabMult } from './grading';
 
@@ -24,13 +24,46 @@ export function dayName(day: number): string {
 
 /** Price of the foil finish: TCGplayer's foil price when known, otherwise an estimate. */
 export function foilPrice(card: Card): number {
-  if (card.kind !== 'std') return card.price;
   if (card.foil) return card.foil;
+  if (card.kind !== 'std' || card.game === 'op') return card.price;
   return card.price * (card.rarity === 'Common' || card.rarity === 'Uncommon' ? 2.5 : 1.6);
 }
 
+/**
+ * Each card's price drifts day to day around its real market price (a mean-reverting random walk). It is worked
+ * out from the save's seed, the card and the day, so nothing per card has to be saved (12,000+ cards).
+ */
+const drift = { key: '', map: new Map<string, number>() };
+
+function hash32(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h ^= h >>> 16;
+  return h >>> 0;
+}
+
+/** Roughly normal noise (mean 0, sd 1) from a hash. */
+function noise(seed: number, id: string, day: number): number {
+  const h = hash32(`${seed}|${id}|${day}`);
+  return (((h & 1023) + ((h >>> 10) & 1023) + ((h >>> 20) & 1023)) / 1023 - 1.5) * 2;
+}
+
+export function cardDrift(g: GameState, card: Card): number {
+  const key = `${g.marketSeed ?? 0}|${g.day}`;
+  if (drift.key !== key) { drift.key = key; drift.map.clear(); }
+  let m = drift.map.get(card.id);
+  if (m === undefined) {
+    const sd = card.price > 20 ? 0.035 : 0.05;
+    let z = 0, w = 1;
+    for (let k = 0; k < 24 && g.day - k >= 2; k++) { z += w * sd * noise(g.marketSeed ?? 0, card.id, g.day - k); w *= 0.92; }
+    m = Math.max(0.4, Math.min(3, Math.exp(z)));
+    drift.map.set(card.id, m);
+  }
+  return m;
+}
+
 export function marketMult(g: GameState, card: Card): number {
-  let m = g.market.card[card.id] ?? 1;
+  let m = cardDrift(g, card);
   const sp = g.market.spike;
   if (sp && g.day <= sp.until && card.name.includes(sp.champion)) m *= sp.factor;
   return m;
@@ -78,4 +111,21 @@ export function clockLabel(hours: number): string {
 export function shopPrice(p: number): number {
   if (p >= 10) return Math.max(0.99, Math.ceil(p) - 0.01);
   return Math.max(0.05, Math.round(p * 100) / 100);
+}
+
+/** Today's cards sorted by value (their usual printing), per game, for quick "a card worth $X–$Y" picks. */
+const byValue = { key: '', lists: new Map<string, { c: Card; v: number }[]>() };
+
+export function cardsWorth(g: GameState, min: number, max: number, game?: GameId): Card[] {
+  const key = `${g.marketSeed ?? 0}|${g.day}|${g.market.spike?.champion ?? ''}|${g.market.spike?.until ?? ''}`;
+  if (byValue.key !== key) { byValue.key = key; byValue.lists.clear(); }
+  const gk = game ?? 'all';
+  let list = byValue.lists.get(gk);
+  if (!list) {
+    list = CARDS.filter((c) => !game || c.game === game).map((c) => ({ c, v: rawValue(g, c.id, c.kind !== 'std') })).sort((a, b) => a.v - b.v);
+    byValue.lists.set(gk, list);
+  }
+  const first = (x: number) => { let lo = 0, hi = list!.length; while (lo < hi) { const m = (lo + hi) >> 1; if (list![m].v < x) lo = m + 1; else hi = m; } return lo; };
+  const out = list.slice(first(min), first(max + 1e-9)).map((e) => e.c);
+  return out.length ? out : list.map((e) => e.c);
 }

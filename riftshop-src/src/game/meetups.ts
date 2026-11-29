@@ -1,5 +1,5 @@
-import { CARDS, SET_IDS } from '../data/cards';
-import { dayName, fmt, itemValue, singleValue } from './economy';
+import { SET_IDS } from '../data/cards';
+import { cardsWorth, dayName, fmt, itemValue, singleValue } from './economy';
 import { between, pick, random, weighted } from './rng';
 import { addFollowers } from './reputation';
 import type { GameState, Item, Meetup, Single, Visitor, VisitorKind } from './types';
@@ -52,11 +52,7 @@ function round(n: number): number {
 }
 
 function randomCard(g: GameState, min: number, max: number): Single {
-  const pool = CARDS.filter((c) => {
-    const v = singleValue(g, { cardId: c.id, foil: c.kind !== 'std' });
-    return v >= min && v <= max;
-  });
-  const c = pick(pool.length ? pool : CARDS);
+  const c = pick(cardsWorth(g, min, max));
   return { uid: 0, cardId: c.id, foil: c.kind !== 'std' };
 }
 

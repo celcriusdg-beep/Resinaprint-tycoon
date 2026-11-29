@@ -1,9 +1,9 @@
-import { CARD_BY_ID, CARDS, type Card } from '../data/cards';
-import { DAY_HOURS, fmt, rawValue, singleValue } from './economy';
+import { CARD_BY_ID, GAMES, hasFoil, type Card, type GameId } from '../data/cards';
+import { DAY_HOURS, cardsWorth as cardsInRange, fmt, rawValue, singleValue } from './economy';
 import { between, pick, random, weighted } from './rng';
 import { addFollowers, tier } from './reputation';
 import type { GameState, Single, TradeOffer, Trader, TraderStyle } from './types';
-import { earn, giveSingle, log, nextId, ownedSingles, owns, singleName, spend, takeSingle } from './sim';
+import { earn, giveSingle, hotNames, log, nextId, ownedSingles, owns, singleName, spend, takeSingle } from './sim';
 
 // Trading with other players: the trade board, and offers people send you.
 
@@ -16,15 +16,11 @@ export const STYLES: Record<TraderStyle, { label: string; icon: string; want: nu
   shark: { label: 'Shark', icon: '🦈', want: 1.25, unwanted: 0.85, attach: 1.05, threshold: 1.02, patience: 2, notes: ['Only trading up.', 'Lowballs = instant block.', 'I know what my cards are worth.'] },
 };
 
-const LEGENDS = () => [...new Set(CARDS.filter((c) => c.type === 'Legend').map((c) => c.name.split(' - ')[0].split(',')[0]))];
+const LEGENDS = (game: GameId) => hotNames(game);
 
-function randomSingle(g: GameState, min: number, max: number): Single {
-  const pool = CARDS.filter((c) => {
-    const v = rawValue(g, c.id, c.kind !== 'std');
-    return v >= min && v <= max;
-  });
-  const c: Card = pick(pool.length ? pool : CARDS);
-  return { uid: 0, cardId: c.id, foil: c.kind !== 'std' || (c.rarity === 'Epic' && random() < 0.2) };
+function randomSingle(g: GameState, min: number, max: number, game?: GameId): Single {
+  const c: Card = pick(cardsInRange(g, min, max, game));
+  return { uid: 0, cardId: c.id, foil: c.kind !== 'std' || (c.rarity === 'Epic' && hasFoil(c) && random() < 0.2) };
 }
 
 function maybeSlab(g: GameState, s: Single): Single {
@@ -35,16 +31,19 @@ function maybeSlab(g: GameState, s: Single): Single {
 
 /** A fresh trade board: a handful of people with binders and want lists. */
 export function refreshTraders(g: GameState): void {
-  const mine = ownedSingles(g, 1).map((s) => s.cardId);
+  const owned = ownedSingles(g, 1);
   const names = [...TRADER_NAMES].sort(() => random() - 0.5);
   g.traders = Array.from({ length: 7 }, (_, i) => {
     const style = weighted<TraderStyle>([['casual', 35], ['fair', 30], ['collector', 20], ['shark', 15]]);
-    const have = Array.from({ length: 3 + Math.floor(random() * 4) }, () => maybeSlab(g, randomSingle(g, 2, style === 'collector' ? 250 : 80)));
+    // Each trader plays one game; lean towards the games you actually have cards of.
+    const game = weighted<GameId>(GAMES.map((x) => [x.id, 1 + owned.filter((s) => CARD_BY_ID[s.cardId].game === x.id).length] as [GameId, number]));
+    const mine = owned.filter((s) => CARD_BY_ID[s.cardId].game === game).map((s) => s.cardId);
+    const have = Array.from({ length: 3 + Math.floor(random() * 4) }, () => maybeSlab(g, randomSingle(g, 2, style === 'collector' ? 250 : 80, game)));
     const wants = Array.from({ length: 6 + Math.floor(random() * 4) }, () =>
-      mine.length && random() < 0.4 ? pick(mine) : randomSingle(g, 1, style === 'collector' ? 300 : 60).cardId);
+      mine.length && random() < 0.4 ? pick(mine) : randomSingle(g, 1, style === 'collector' ? 300 : 60, game).cardId);
     const t: Trader = {
       id: nextId(), name: names[i], style, rating: Math.round(between(94, 100) * 10) / 10,
-      have, wants: [...new Set(wants)], wantsTag: random() < 0.3 ? pick(LEGENDS()) : undefined,
+      have, wants: [...new Set(wants)], wantsTag: game !== 'mtg' && random() < 0.3 ? pick(LEGENDS(game)) : undefined,
       wantMult: STYLES[style].want * between(0.85, 1.1), threshold: STYLES[style].threshold * between(0.95, 1.1),
       patience: STYLES[style].patience, note: pick(STYLES[style].notes), expiresDay: g.day + 2,
     };
@@ -148,11 +147,11 @@ export function acceptCounter(g: GameState, traderId: number, give: Single[], ge
 const RANGE: Record<TraderStyle, [number, number]> = { shark: [0.6, 0.88], casual: [0.88, 1.12], fair: [0.95, 1.12], collector: [1.08, 1.4] };
 
 /** Cards adding up to about `target`. */
-function cardsWorth(g: GameState, target: number): Single[] {
+function cardsWorth(g: GameState, target: number, game?: GameId): Single[] {
   const out: Single[] = [];
   let left = target;
   for (let i = 0; i < 3 && left > 1.5; i++) {
-    const s = randomSingle(g, Math.max(1, left * 0.4), left * 1.05);
+    const s = randomSingle(g, Math.max(1, left * 0.4), left * 1.05, game);
     out.push(s);
     left -= singleValue(g, s);
   }
@@ -168,7 +167,7 @@ export function newTradeOffers(g: GameState): void {
     const style = weighted<TraderStyle>([['casual', 35], ['fair', 30], ['collector', 20], ['shark', 15]]);
     const v = singleValue(g, want);
     const target = v * between(...RANGE[style]);
-    const give = cardsWorth(g, target);
+    const give = cardsWorth(g, target, CARD_BY_ID[want.cardId].game);
     const giveV = give.reduce((n2, s) => n2 + singleValue(g, s), 0);
     const cash = Math.abs(target - giveV) >= 2 ? Math.round(target - giveV) : 0;
     const o: TradeOffer = {

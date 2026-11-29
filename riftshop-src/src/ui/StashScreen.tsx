@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SET_IDS, SETS, preloadCards, type SetId } from '../data/cards';
+import { GAMES, SET_IDS, SETS, preloadCards, type SetId } from '../data/cards';
 import { fmt, sealedValue } from '../game/economy';
 import { SELLER_BY_ID, productName } from '../game/market';
 import { etaText } from './ShopWeb';
@@ -42,7 +42,7 @@ export function StashScreen() {
         {owned.length === 0 && <p className="muted small">No sealed product. Buy packs, boxes and cases on the 🛒 Shop tab.</p>}
         {owned.map((set) => (
           <div className="sealed-set" key={set}>
-            <b>{SETS[set].name}</b>
+            <b>{GAMES.find((x) => x.id === SETS[set].game)!.icon} {SETS[set].name}</b>
             {KINDS.filter((k) => sealedCount(g, set, k) > 0).map((kind) => {
               const n = sealedCount(g, set, kind);
               return (
@@ -55,10 +55,10 @@ export function StashScreen() {
                       {kind === 'pack' ? (
                         <>
                           <Button small kind="primary" onClick={() => open(set, 1)}>Open</Button>
-                          {n >= 5 && <Button small onClick={() => open(set, Math.min(n, 24))}>Open {Math.min(n, 24)}</Button>}
+                          {n >= 5 && <Button small onClick={() => open(set, Math.min(n, SETS[set].perBox))}>Open {Math.min(n, SETS[set].perBox)}</Button>}
                         </>
                       ) : (
-                        <Button small kind="primary" onClick={() => act((s) => openSealed(s, set, kind))}>{kind === 'box' ? 'Open box → 24 packs' : 'Open case → 6 boxes'}</Button>
+                        <Button small kind="primary" onClick={() => act((s) => openSealed(s, set, kind))}>{kind === 'box' ? `Open box → ${SETS[set].perBox} packs` : `Open case → ${SETS[set].perCase} boxes`}</Button>
                       )}
                       <Button small kind="gold" onClick={() => setListing({ kind: 'sealed', set, sealed: kind, qty: n })}>Sell online</Button>
                     </div>
