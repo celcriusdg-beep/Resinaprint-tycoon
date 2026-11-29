@@ -166,6 +166,19 @@ await page.evaluate(() => document.querySelector('.content').scrollTo(0, 0));
 await shot('14-home');
 check('no sideways scroll', await g(() => document.querySelector('.content').scrollWidth <= document.querySelector('.content').clientWidth));
 
+// Singles: filter by value
+await tab('Shop');
+await click('Singles & slabs', '.web-tabs button');
+await click('All games', '.game-tabs button');
+check('value filter', await click('$100–500', '.value-filter button'));
+await wait(400);
+await shot('15a-singles-value');
+check('values in range', await g(() => {
+  const vals = [...document.querySelectorAll('.web-list .web-item .small:last-child')].map((e) => parseFloat(e.textContent.replace(/[^0-9.]/g, '')));
+  return vals.length > 0 && vals.every((v) => v >= 100 && v < 500) && vals.every((v, i) => i === 0 || v <= vals[i - 1]);
+}));
+await click('Any value', '.value-filter button');
+
 // One Piece and Magic: shop by game, open a Magic Collector pack, browse the One Piece binder
 await tab('Shop');
 await click('Sealed', '.web-tabs button');

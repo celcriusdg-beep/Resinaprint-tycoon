@@ -121,15 +121,59 @@ function SealedBrowse() {
   );
 }
 
+/** Value ranges for browsing singles. */
+const RANGES: { id: string; label: string; min: number; max: number }[] = [
+  { id: 'any', label: 'Any value', min: 0, max: Infinity },
+  { id: 'u5', label: 'Under $5', min: 0, max: 5 },
+  { id: '5', label: '$5–25', min: 5, max: 25 },
+  { id: '25', label: '$25–100', min: 25, max: 100 },
+  { id: '100', label: '$100–500', min: 100, max: 500 },
+  { id: '500', label: '$500–2k', min: 500, max: 2000 },
+  { id: '2k', label: '$2k+', min: 2000, max: Infinity },
+];
+type SingleSort = 'value-desc' | 'value-asc' | 'name' | 'newest';
+const SINGLE_SORTS: { id: SingleSort; label: string }[] = [
+  { id: 'value-desc', label: 'Value: high → low' },
+  { id: 'value-asc', label: 'Value: low → high' },
+  { id: 'name', label: 'Name A–Z' },
+  { id: 'newest', label: 'Newest set' },
+];
+const SET_ORDER = new Map(Object.keys(SETS).map((s, i) => [s, i]));
+const SINGLES_PAGE = 40;
+
 function SinglesBrowse() {
   const g = useStore((s) => s.g);
   const [q, setQ] = useState('');
   const [game, setGame] = useRemembered<GameId | 'all'>('riftshop-singles-game', () => 'all');
+  const [range, setRange] = useRemembered<string>('riftshop-singles-range', () => 'any');
+  const [sort, setSort] = useRemembered<SingleSort>('riftshop-singles-sort', () => 'value-desc');
+  const [limit, setLimit] = useState(SINGLES_PAGE);
   const [card, setCard] = useState<string | null>(null);
-  const allDeals = useMemo(() => bestSingleDeals(g, 3, 60), [g.day]); // eslint-disable-line react-hooks/exhaustive-deps
-  const deals = allDeals.filter((o) => game === 'all' || (o.product.kind === 'single' && CARD_BY_ID[o.product.cardId].game === game)).slice(0, 24);
+  const r = RANGES.find((x) => x.id === range) ?? RANGES[0];
+  const allDeals = useMemo(() => bestSingleDeals(g, 3, 120), [g.day]); // eslint-disable-line react-hooks/exhaustive-deps
+  const deals = allDeals.filter((o) => {
+    if (o.product.kind !== 'single') return false;
+    const v = rawValue(g, o.product.cardId, o.product.foil);
+    return (game === 'all' || CARD_BY_ID[o.product.cardId].game === game) && v >= r.min && v < r.max;
+  }).slice(0, 24);
   const query = q.trim().toLowerCase();
-  const results = query.length >= 2 ? CARDS.filter((c) => (game === 'all' || c.game === game) && (c.name.toLowerCase().includes(query) || c.code.toLowerCase().includes(query))).slice(0, 60) : [];
+  const browsing = query.length >= 2 || range !== 'any';
+  const results = useMemo(() => {
+    if (!browsing) return [];
+    const list = CARDS.filter((c) => (game === 'all' || c.game === game) && (query.length < 2 || c.name.toLowerCase().includes(query) || c.code.toLowerCase().includes(query)))
+      .map((c) => ({ c, v: rawValue(g, c.id, c.kind !== 'std') }))
+      .filter((x) => x.v >= r.min && x.v < r.max);
+    list.sort((a, b) => {
+      switch (sort) {
+        case 'value-asc': return a.v - b.v;
+        case 'name': return a.c.name.localeCompare(b.c.name) || b.v - a.v;
+        case 'newest': return (SETS[b.c.set].date ?? '').localeCompare(SETS[a.c.set].date ?? '') || (SET_ORDER.get(b.c.set) ?? 0) - (SET_ORDER.get(a.c.set) ?? 0) || b.v - a.v;
+        default: return b.v - a.v;
+      }
+    });
+    return list;
+  }, [browsing, game, query, r, sort, g.day]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reset = () => setLimit(SINGLES_PAGE);
   const row = (cardId: string, foil: boolean, from?: number) => {
     const c = CARD_BY_ID[cardId];
     const mkt = rawValue(g, cardId, foil);
@@ -147,17 +191,30 @@ function SinglesBrowse() {
   };
   return (
     <>
-      <GameTabs value={game} onPick={setGame} all />
-      <input className="search" type="search" placeholder={`Search ${game === 'all' ? 'any' : gameName(game)} card name or code…`} value={q} onChange={(e) => setQ(e.target.value)} />
-      {query.length >= 2 ? (
-        <div className="web-list">
-          {results.map((c) => row(c.id, c.kind !== 'std'))}
-          {!results.length && <p className="muted small">No cards match.</p>}
-        </div>
+      <GameTabs value={game} onPick={(x) => { setGame(x); reset(); }} all />
+      <input className="search" type="search" placeholder={`Search ${game === 'all' ? 'any' : gameName(game)} card name or code…`} value={q} onChange={(e) => { setQ(e.target.value); reset(); }} />
+      <div className="seg scroll value-filter">
+        {RANGES.map((x) => <button key={x.id} className={x.id === range ? 'on' : ''} onClick={() => { setRange(x.id); reset(); }}>{x.label}</button>)}
+      </div>
+      {browsing ? (
+        <>
+          <div className="row between">
+            <span className="muted small">{results.length.toLocaleString('en-US')} card{results.length === 1 ? '' : 's'}</span>
+            <select className="sort" value={sort} onChange={(e) => { setSort(e.target.value as SingleSort); reset(); }} aria-label="Sort">
+              {SINGLE_SORTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </select>
+          </div>
+          <div className="web-list">
+            {results.slice(0, limit).map((x) => row(x.c.id, x.c.kind !== 'std'))}
+            {!results.length && <p className="muted small">No cards match.</p>}
+          </div>
+          {results.length > limit && <Button wide onClick={() => setLimit((n) => n + SINGLES_PAGE)}>Show more ({(results.length - limit).toLocaleString('en-US')} left)</Button>}
+        </>
       ) : (
         <>
           <h3 className="build-h">🔥 Under market today</h3>
           <div className="web-list">{deals.map((o) => o.product.kind === 'single' && row(o.product.cardId, o.product.foil, o.price))}</div>
+          <p className="muted small">Search a name or pick a value range to browse every card.</p>
         </>
       )}
       {card && <CardOffers cardId={card} onClose={() => setCard(null)} />}
