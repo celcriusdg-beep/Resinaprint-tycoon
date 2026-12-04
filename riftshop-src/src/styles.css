@@ -721,3 +721,9 @@ body.sheet-open .content { overflow: hidden; }
 
 .value-filter { margin: 2px 0; }
 .row.between .sort { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 8px; color: var(--text); font: inherit; font-size: 14px; }
+
+.mood-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mood { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mood b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mood.boom, .mood.hot { border-color: rgba(79, 209, 139, 0.55); }
+.mood.crash, .mood.cool { border-color: rgba(255, 99, 99, 0.55); }

@@ -1,4 +1,5 @@
-import { DAY_HOURS, fmt, itemValue, shipCost } from './economy';
+import { DAY_HOURS, addFlow, fmt, itemValue, shipCost } from './economy';
+import { boxUnits } from './cycles';
 import { between, pick, random } from './rng';
 import { addFollowers, followerBoost, tier } from './reputation';
 import type { BuyerOffer, GameState, Item, Listing } from './types';
@@ -72,6 +73,7 @@ function sell(g: GameState, l: Listing, price: number, buyer: string, qty = 1): 
   const net = gross - gross * feeRate(g) - shipCost(sold, price);
   earn(g, net);
   g.stats.sold += net;
+  soldFlow(g, sold);
   if (l.item.kind === 'sealed' && l.item.qty > qty) l.item.qty -= qty;
   else {
     g.listings = g.listings.filter((x) => x.uid !== l.uid);
@@ -80,6 +82,12 @@ function sell(g: GameState, l: Listing, price: number, buyer: string, qty = 1): 
   g.pendingFeedback.push({ at: g.hours + DAY_HOURS * between(1.5, 3.5), buyer, item: itemName(sold) });
   if (random() < 0.3) addFollowers(g, 1);
   log(g, 'sale', `💸 ${buyer} bought ${itemName(sold)} for ${fmt(gross)} — ${fmt(net)} after shipping.`, net);
+}
+
+/** Selling pushes that product's price down for a few days (market depth). */
+export function soldFlow(g: GameState, it: Item, share = 1): void {
+  if (it.kind === 'sealed') addFlow(g, `s:${it.set}`, boxUnits(it.set, it.sealed, it.qty) * share);
+  else addFlow(g, `c:${it.s.cardId}`, share);
 }
 
 /** Buyers come by; they buy at your price or send you an offer. */
@@ -142,6 +150,8 @@ export function sellToBuylist(g: GameState, item: Item): number {
   const t = takeItem(g, item);
   if (!t) return 0;
   const v = itemValue(g, t) * BUYLIST_RATE;
+  // The store resells it, so it still adds a little supply.
+  soldFlow(g, t, 0.5);
   earn(g, v);
   g.stats.sold += v;
   log(g, 'sale', `🏪 Sold ${itemName(t)} to a store buylist for ${fmt(v)}.`, v);

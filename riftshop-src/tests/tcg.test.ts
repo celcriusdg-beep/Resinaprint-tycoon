@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARD_BY_ID, SET_IDS, SETS, binderSets, sealedSets } from '../src/data/cards';
-import { expectedPackValue, openPack, packSize } from '../src/game/packs';
+import { BOX_RETURN, expectedPackValue, openPack, packMean, packSize, realizable, sealedFloor } from '../src/game/packs';
 import { mulberry32, setRandom } from '../src/game/rng';
 import { newGame, openSealed, addSealed } from '../src/game/sim';
 import { rawValue, sealedValue } from '../src/game/economy';
@@ -27,12 +27,14 @@ describe('One Piece and Magic', () => {
     }
   });
 
-  it('a box pays back roughly its market price on average', () => {
-    for (const set of OTHER) {
+  it('opening a box bought at market loses a little on average (every game)', () => {
+    for (const set of SET_IDS) {
       const s = SETS[set];
-      const ratio = (expectedPackValue(set) * s.perBox) / s.box;
+      const ratio = (packMean(set) * s.perBox) / (s.box * sealedFloor(set));
       expect(ratio, set).toBeGreaterThan(0.3);
-      expect(ratio, set).toBeLessThan(1.8);
+      expect(ratio, set).toBeLessThanOrEqual(BOX_RETURN + 0.001);
+      // Sealed prices stay close to the real ones.
+      expect(sealedFloor(set), set).toBeLessThan(1.8);
     }
   });
 
@@ -42,7 +44,7 @@ describe('One Piece and Magic', () => {
     for (const set of ['OP13', 'FDN', 'FDN-C']) {
       const N = SETS[set].perBox * 400;
       let v = 0;
-      for (let i = 0; i < N; i++) for (const x of openPack(set)) v += rawValue(g, x.cardId, x.foil);
+      for (let i = 0; i < N; i++) for (const x of openPack(set)) v += realizable(rawValue(g, x.cardId, x.foil));
       const sim = v / N;
       expect(sim / expectedPackValue(set), set).toBeGreaterThan(0.75);
       expect(sim / expectedPackValue(set), set).toBeLessThan(1.3);

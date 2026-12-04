@@ -22,13 +22,15 @@ export interface Tier {
   b2b: boolean;
   /** Pre-order limit per launch (boxes). */
   preorders: number;
+  /** Wholesale boxes you may buy per week (a case counts as its boxes). */
+  allocation: number;
 }
 
 export const TIERS: Tier[] = [
-  { id: 'new', name: 'New seller', icon: '🌱', min: 0, pct: 0, listings: 12, buyers: 0.75, trade: 0, b2b: false, preorders: 2 },
-  { id: 'trusted', name: 'Trusted seller', icon: '✅', min: 25, pct: 95, listings: 30, buyers: 1, trade: 0.03, b2b: false, preorders: 4 },
-  { id: 'pro', name: 'Pro seller', icon: '⭐', min: 100, pct: 97, listings: 80, buyers: 1.25, trade: 0.05, b2b: true, preorders: 8 },
-  { id: 'top', name: 'Top seller', icon: '👑', min: 400, pct: 98, listings: 200, buyers: 1.5, trade: 0.08, b2b: true, preorders: 16 },
+  { id: 'new', name: 'New seller', icon: '🌱', min: 0, pct: 0, listings: 12, buyers: 0.75, trade: 0, b2b: false, preorders: 2, allocation: 0 },
+  { id: 'trusted', name: 'Trusted seller', icon: '✅', min: 25, pct: 95, listings: 30, buyers: 1, trade: 0.03, b2b: false, preorders: 4, allocation: 0 },
+  { id: 'pro', name: 'Pro seller', icon: '⭐', min: 100, pct: 97, listings: 80, buyers: 1.25, trade: 0.05, b2b: true, preorders: 8, allocation: 24 },
+  { id: 'top', name: 'Top seller', icon: '👑', min: 400, pct: 98, listings: 200, buyers: 1.5, trade: 0.08, b2b: true, preorders: 16, allocation: 60 },
 ];
 
 export function ratingPct(g: GameState): number {

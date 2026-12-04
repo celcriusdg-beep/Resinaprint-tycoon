@@ -49,5 +49,13 @@ The user asked (28 Nov 2026) to delete the store, levels and milestones: you're 
 - Price nudges (`PriceSteps` in `ui/common.tsx`): −20/−5/−1/+1/+5/+20% change the *current* price (they stack); "Market" resets. Used when listing, editing a listing, countering buyer offers and haggling at meetups.
 - Save safety, backups and debug hooks as before (`store.ts`, `?debug` → `window.__store`, `window.__advance(hours)`).
 
+## Economy revamp (4 Dec 2026) — the user said the game got "SUPER easy" past $10–20k
+Audit found: B2B sold unlimited boxes at 70% of market (+43% instant resale), opening paid 1.2–2.5×, and selling never moved prices. User picked "economy fixes" + "market cycles", keep the save (migrate shows a "The market got real" notice once).
+- **Opening loses a little:** `packs.ts` `BOX_RETURN` = 0.88. Values use `realizable()` (cards under $3 count at buylist 50%: shipping eats them online). OP/MTG pull rates are tuned to it; where the cards are still worth more (Riftbound, bulk-heavy Play Boosters), `sealedFloor(set)` raises that set's sealed price instead (≤ ~1.65×; OGN highest). `packMean` = analytic EV for every game.
+- **Wholesale** (`market.ts`): only sets `inPrint` (`cycles.ts`: released ≥ 2025-06-01 and not out of print, or reprinted), price max(60% MSRP, 82% market), weekly allocation per tier (`allocation`: Pro 24, Top 60 boxes; `g.wholesaleWeek`). Out-of-print sets: stores restock 4× less. Pre-orders: max(97% MSRP, 85% of the box's market).
+- **Market depth** (`economy.addFlow` / `flowMult`, `g.flow`): each copy you sell −6% (sealed −3%/box), buying +3%/+1.5%, clamp 0.55–1.5×, fades 30%/day (`cycles.marketDay`). Online sales, fair sales, buylist (half) and marketplace purchases (not B2B) count. ListSheet warns.
+- **Market cycles** (`cycles.ts`, `g.cycle`): per game Markov phases crash 0.7 / cool 0.88 / normal / hot 1.12 / boom 1.3 (booms often end in crashes), 4–12 days, price eases 30%/day toward the target; news notices; Home "Market mood". ~5%/day a game's oldest in-print set goes out of print (`g.oop`, sealed drifts +0.3%/day); the reprint event brings a set back in print, sealed −20% and its singles −15% (`g.cardHype`, fades 8%/day).
+- Tests: `tests/economy.test.ts` (wholesale rules, allocation, depth, cycles, print runs), `tests/tcg.test.ts` (opening ≤ 0.88× market for every set).
+
 ## Ideas not done yet
 More sets as Riot releases them (rerun the data script), tournaments/events in the shop, trade-in nights, a price-history graph (riftdex-data has daily history), achievements.

@@ -1,6 +1,7 @@
 import { CARD_BY_ID, CARDS, SETS, type Card, type GameId, type SetId } from '../data/cards';
 import type { GameState, Item, Product, SealedKind, Single } from './types';
 import { slabMult } from './grading';
+import { sealedFloor } from './packs';
 
 // Prices, fees and time.
 
@@ -62,8 +63,29 @@ export function cardDrift(g: GameState, card: Card): number {
   return m;
 }
 
+/** Price impact of your own recent buying/selling of one product (market depth). */
+export function flowMult(g: GameState, key: string): number {
+  const f = g.flow?.[key] ?? 0;
+  return f ? Math.max(0.55, Math.min(1.5, Math.exp(-f))) : 1;
+}
+
+/** Record that you sold (units > 0) or bought (units < 0) some of a product. Sealed units are boxes. */
+export function addFlow(g: GameState, key: string, units: number): void {
+  // Each copy you dump moves the price about 6% (cards) or 3% per box (sealed); buying moves it up about half that.
+  const k = key.startsWith('s:') ? (units > 0 ? 0.03 : 0.015) : (units > 0 ? 0.06 : 0.03);
+  g.flow = g.flow ?? {};
+  const f = Math.max(-0.4, Math.min(0.6, (g.flow[key] ?? 0) + units * k));
+  if (Math.abs(f) < 0.005) delete g.flow[key];
+  else g.flow[key] = Math.round(f * 10000) / 10000;
+}
+
+/** A game's market mood (1 = normal, 1.3 boom, 0.7 crash). */
+export function cycleMult(g: GameState, game: GameId): number {
+  return g.cycle?.[game]?.mult ?? 1;
+}
+
 export function marketMult(g: GameState, card: Card): number {
-  let m = cardDrift(g, card);
+  let m = cardDrift(g, card) * cycleMult(g, card.game) * (g.cardHype?.[card.set] ?? 1) * flowMult(g, `c:${card.id}`);
   const sp = g.market.spike;
   if (sp && g.day <= sp.until && card.name.includes(sp.champion)) m *= sp.factor;
   return m;
@@ -82,7 +104,8 @@ export function singleValue(g: GameState, s: Pick<Single, 'cardId' | 'foil' | 's
 
 /** Market price of sealed product. */
 export function sealedValue(g: GameState, set: SetId, kind: SealedKind): number {
-  return SETS[set][kind] * (g.market.sealed[set] ?? 1) * (g.hype?.[set] ?? 1);
+  const s = SETS[set];
+  return s[kind] * sealedFloor(set) * (g.market.sealed[set] ?? 1) * (g.hype?.[set] ?? 1) * cycleMult(g, s.game) * flowMult(g, `s:${set}`);
 }
 
 export function itemValue(g: GameState, it: Item): number {

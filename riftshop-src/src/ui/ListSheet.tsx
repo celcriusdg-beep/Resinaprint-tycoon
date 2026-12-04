@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SET_IDS } from '../data/cards';
-import { fmt, itemValue, shipCost } from '../game/economy';
+import { flowMult, fmt, itemValue, shipCost } from '../game/economy';
 import { feeRate } from '../game/events';
 import { listItem, listingLimit, sellEstimate } from '../game/selling';
 import { itemName, ownedSingles, sealedCount } from '../game/sim';
@@ -49,6 +49,11 @@ export function ListSheet({ item, onClose }: { item: Item; onClose: () => void }
         </label>
       )}
       <p className="muted small center">{sellEstimate(g, fake)} · no fees, you pay {fmt(shipCost(unit, price))} shipping per sale.</p>
+      {(() => {
+        const m = flowMult(g, item.kind === 'sealed' ? `s:${item.set}` : `c:${item.s.cardId}`);
+        return m < 0.99 ? <p className="small center down">📉 You've been selling a lot of this: its price is down {Math.round((1 - m) * 100)}% for now. It recovers over a few days — each sale pushes it lower.</p>
+          : <p className="muted small center">Each sale pushes its market price down a little for a few days — don't flood the market.</p>;
+      })()}
     </Modal>
   );
 }

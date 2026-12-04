@@ -15,10 +15,11 @@ export function etaText(hoursLeft: number): string {
 }
 import { preorder, preorderLimit, preorderPrice, preordered } from '../game/events';
 import {
-  SELLER_BY_ID, addToCart, bestSingleDeals, cartTotal, checkout, inCart, productName, removeFromCart, sealedOffers, shippingFor, singleOffers,
+  SELLER_BY_ID, addToCart, allocationResetsIn, bestSingleDeals, wholesaleLeft, cartTotal, checkout, inCart, productName, removeFromCart, sealedOffers, shippingFor, singleOffers,
   type Seller, type WebOffer,
 } from '../game/market';
 import { tier } from '../game/reputation';
+import { inPrint } from '../game/cycles';
 import type { Product, SealedKind } from '../game/types';
 import { act, tryAct, useStore } from '../store';
 import { CardImage } from './CardImage';
@@ -108,6 +109,7 @@ function SealedBrowse() {
                 <b>{SETS[set].name} {productLabel(set, kind)}</b>
                 <span className="muted small">Market {fmt(mkt)} · MSRP {fmt(kind === 'pack' ? SETS[set].msrpPack : kind === 'box' ? SETS[set].msrpBox : SETS[set].msrpBox * SETS[set].perCase)}</span>
                 {offers.length ? <span className="small">from <b>{fmt(offers[0].price)}</b> <Pct price={offers[0].price} value={mkt} mode="buy" /> · {offers.length} offer{offers.length > 1 ? 's' : ''}</span> : <span className="small down">Sold out everywhere today</span>}
+                {kind !== 'pack' && !inPrint(g, set) && <span className="muted small">🏭 Out of print — no wholesale, stores rarely restock</span>}
                 {b2b && <span className="muted small">🔒 wholesale {fmt(b2b.price)} for Pro sellers</span>}
               </div>
               <span className="chev">›</span>
@@ -115,7 +117,7 @@ function SealedBrowse() {
           );
         })}
       </div>
-      <p className="muted small">Stock and prices change every day. Wholesalers (B2B) are cheapest but need Pro seller status and big orders.</p>
+      <p className="muted small">Stock and prices change every day. Wholesalers (B2B) only carry sets still in print, need Pro seller status and big orders{tier(g).b2b ? <> — your allocation: <b>{wholesaleLeft(g)}</b> of {tier(g).allocation} boxes left this week (resets in {allocationResetsIn(g)} day{allocationResetsIn(g) > 1 ? 's' : ''})</> : ''}. Buying up lots of one thing pushes its price up.</p>
       {open && <OffersSheet title={`${SETS[open.set].name} ${open.kind}`} offers={sealedOffers(g, open.set, open.kind)} market={sealedValue(g, open.set, open.kind)} onClose={() => setOpen(null)} />}
     </>
   );

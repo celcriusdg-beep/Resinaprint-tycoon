@@ -1,4 +1,4 @@
-import type { SetId } from '../data/cards';
+import type { GameId, SetId } from '../data/cards';
 
 export type SealedKind = 'pack' | 'box' | 'case';
 export type SealedKey = `${SetId}:${SealedKind}`;
@@ -43,6 +43,15 @@ export interface FeedItem {
   kind: 'sale' | 'buy' | 'trade' | 'info' | 'bad' | 'hit';
   text: string;
   amount?: number;
+}
+
+export type CyclePhase = 'crash' | 'cool' | 'normal' | 'hot' | 'boom';
+export interface MarketCycle {
+  phase: CyclePhase;
+  /** Current price multiplier; moves towards the phase's target a bit each day. */
+  mult: number;
+  /** Day the phase ends. */
+  until: number;
 }
 
 export interface Spike {
@@ -217,6 +226,21 @@ export interface GameState {
   marketSeed: number;
   market: { card: Record<string, number>; sealed: Partial<Record<SetId, number>>; spike: Spike | null };
   hype: Partial<Record<SetId, number>>;
+  /**
+   * Market depth: your own recent selling (+) and buying (−) per product, as a log price impact.
+   * Keys: `c:<cardId>` and `s:<set>`. Fades 30% a day. Price × e^−flow.
+   */
+  flow: Record<string, number>;
+  /** Each game's market mood (booms and crashes). */
+  cycle: Partial<Record<GameId, MarketCycle>>;
+  /** Sets that went out of print during the game (no more wholesale; sealed slowly climbs). */
+  oop: SetId[];
+  /** Old sets that were reprinted (back in print). */
+  reprinted: SetId[];
+  /** Single-card price moves for a whole set (reprints etc.), fading back to 1. */
+  cardHype: Partial<Record<SetId, number>>;
+  /** Wholesale boxes bought this week (weekly allocation). */
+  wholesaleWeek: { week: number; boxes: number };
   event: { id: string; until: number; text: string } | null;
   release: { set: SetId; day: number } | null;
   preorders: { set: SetId; sealed: SealedKind; qty: number }[];

@@ -1,5 +1,6 @@
 import { CARD_BY_ID, CARDS, SETS, type SetId } from '../data/cards';
-import { DAY_HOURS, fmt, productValue, rawValue, sealedValue, shopPrice } from './economy';
+import { DAY_HOURS, addFlow, fmt, productValue, rawValue, sealedValue, shopPrice } from './economy';
+import { boxUnits, inPrint } from './cycles';
 import { random } from './rng';
 import { tier } from './reputation';
 import type { CartLine, GameState, Order, Product, SealedKind, Single } from './types';
@@ -87,10 +88,28 @@ function msrp(set: SetId, kind: SealedKind): number {
   return kind === 'pack' ? s.msrpPack : kind === 'box' ? s.msrpBox : s.msrpBox * s.perCase;
 }
 
-/** B2B price per unit. */
+/**
+ * B2B price per unit: about 82% of today's market (distributors follow the market too), never under 60% of MSRP.
+ * Only for sets still in print, and only up to your weekly allocation (see wholesaleLeft).
+ */
 export function wholesale(g: GameState, set: SetId, kind: SealedKind): number {
-  const box = Math.max(SETS[set].msrpBox * 0.62, sealedValue(g, set, 'box') * 0.7);
+  const box = Math.max(SETS[set].msrpBox * 0.6, sealedValue(g, set, 'box') * 0.82);
   return kind === 'case' ? box * SETS[set].perCase * 0.97 : box;
+}
+
+function week(g: GameState): number {
+  return Math.floor((g.day - 1) / 7);
+}
+
+/** Wholesale boxes you may still buy this week (cases count as their boxes). */
+export function wholesaleLeft(g: GameState): number {
+  const used = g.wholesaleWeek && g.wholesaleWeek.week === week(g) ? g.wholesaleWeek.boxes : 0;
+  return Math.max(0, tier(g).allocation - used);
+}
+
+/** Days until the weekly wholesale allocation resets. */
+export function allocationResetsIn(g: GameState): number {
+  return 7 - ((g.day - 1) % 7);
 }
 
 /** Everyone selling this sealed product today, cheapest first. */
@@ -104,12 +123,12 @@ export function sealedOffers(g: GameState, set: SetId, kind: SealedKind): WebOff
     let price = 0;
     let stock = 0;
     if (s.type === 'b2b') {
-      if (kind === 'pack') continue;
+      if (kind === 'pack' || !inPrint(g, set)) continue;
       avail = 1;
       price = wholesale(g, set, kind) * s.sealedMult[0];
       stock = 99;
     } else if (s.type === 'store') {
-      avail = ({ pack: 0.9, box: 0.85, case: 0.35 } as const)[kind] * (hot ? 0.3 : 1);
+      avail = ({ pack: 0.9, box: 0.85, case: 0.35 } as const)[kind] * (hot ? 0.3 : 1) * (inPrint(g, set) ? 1 : 0.25);
       price = Math.max(msrp(set, kind), mkt * 0.97) * lerp(s.sealedMult, r('p'));
       stock = kind === 'pack' ? 12 + Math.floor(r('s') * 36) : kind === 'box' ? 1 + Math.floor(r('s') * 8) : 1 + Math.floor(r('s') * 2);
     } else {
@@ -213,7 +232,7 @@ export function cartTotal(g: GameState): { items: number; shipping: number; tota
 }
 
 function boxesIn(lines: CartLine[]): number {
-  return lines.reduce((n, l) => n + (l.product.kind === 'sealed' ? (l.product.sealed === 'case' ? 6 : l.product.sealed === 'box' ? 1 : 0) * l.qty : 0), 0);
+  return lines.reduce((n, l) => n + (l.product.kind === 'sealed' && l.product.sealed !== 'pack' ? boxUnits(l.product.set, l.product.sealed, l.qty) : 0), 0);
 }
 
 /** Pay for everything in the cart: one order (and one shipping fee) per seller. */
@@ -222,8 +241,10 @@ export function checkout(g: GameState): string | null {
   const t = cartTotal(g);
   for (const [id, lines] of Object.entries(t.bySeller)) {
     const s = SELLER_BY_ID[id];
-    if (s.minBoxes && boxesIn(lines) < s.minBoxes) return `${s.name} has a minimum order of ${s.minBoxes} boxes (a case counts as 6).`;
+    if (s.minBoxes && boxesIn(lines) < s.minBoxes) return `${s.name} has a minimum order of ${s.minBoxes} boxes (a case counts as its boxes).`;
   }
+  const b2bBoxes = Object.entries(t.bySeller).reduce((n, [id, lines]) => n + (SELLER_BY_ID[id].type === 'b2b' ? boxesIn(lines) : 0), 0);
+  if (b2bBoxes > wholesaleLeft(g)) return `Your wholesale allocation has ${wholesaleLeft(g)} boxes left this week (resets in ${allocationResetsIn(g)} day${allocationResetsIn(g) > 1 ? 's' : ''}). Better feedback raises it.`;
   if (g.cash < t.total) return 'Not enough cash for this order.';
   const delay = activeEvent(g)?.id === 'delays' ? 6 + random() * 6 : 0;
   for (const [id, lines] of Object.entries(t.bySeller)) {
@@ -236,7 +257,15 @@ export function checkout(g: GameState): string | null {
     const scam = activeEvent(g)?.id === 'scams' && s.type === 'private' ? 3 : 1;
     const o: Order = { id: nextId(), sellerId: id, lines: lines.map((l) => ({ ...l })), paid, shipping: ship, placedAt: g.hours, arriveAt: g.hours + hours, lost: random() < s.risk * scam, status: 'shipping' };
     g.orders.unshift(o);
-    for (const l of lines) g.bought[`${id}|${productKey(l.product)}`] = (g.bought[`${id}|${productKey(l.product)}`] ?? 0) + l.qty;
+    for (const l of lines) {
+      g.bought[`${id}|${productKey(l.product)}`] = (g.bought[`${id}|${productKey(l.product)}`] ?? 0) + l.qty;
+      // Buying up stock pushes the price up (wholesale comes from the distributor, not the market).
+      if (s.type !== 'b2b') addFlow(g, l.product.kind === 'sealed' ? `s:${l.product.set}` : `c:${l.product.cardId}`, -(l.product.kind === 'sealed' ? boxUnits(l.product.set, l.product.sealed, l.qty) : l.qty));
+    }
+    if (s.type === 'b2b') {
+      const w = week(g);
+      g.wholesaleWeek = { week: w, boxes: (g.wholesaleWeek?.week === w ? g.wholesaleWeek.boxes : 0) + boxesIn(lines) };
+    }
     g.stats.bought += paid;
     log(g, 'buy', `🛒 Ordered from ${s.name}: ${lines.map((l) => productName(l.product, l.qty)).join(', ')} — ${fmt(paid)}.`, paid);
   }

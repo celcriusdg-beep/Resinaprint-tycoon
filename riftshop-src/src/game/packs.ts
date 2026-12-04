@@ -186,10 +186,22 @@ function resolve(p: Pools, name: PoolName): Card[] {
   return n ? p[n] : p.common;
 }
 
-/** Opening a box should pay back about this share of its market price on average (big swings either way). */
-export const BOX_RETURN = 1;
+/**
+ * Opening a box bought at market should lose a little on average (big swings either way), like in real life:
+ * a box pays back about this share of its market price. One Piece / Magic pull rates are tuned to it; where the
+ * cards alone are worth more (lots of pricey bulk), the sealed price is raised instead (see sealedFloor).
+ */
+export const BOX_RETURN = 0.88;
 
 interface Entry { c: Card; foil: boolean; base: number; v: number }
+
+/**
+ * What a pulled card is really worth to you: cheap cards can't be sold online (shipping eats them), so they go to a
+ * store buylist at half value. Pull rates and sealed prices are balanced on this, not on bulk's sticker price.
+ */
+export function realizable(v: number): number {
+  return v >= 3 ? v : v * 0.5;
+}
 interface Tuned { k: number; ref: number; slots: { n: number; slot: Pull['slot']; entries: Entry[]; cum: number[] }[] }
 const tuned = new Map<SetId, Tuned>();
 
@@ -221,8 +233,8 @@ export function tune(set: SetId): Tuned {
       for (const c of list) {
         const share = w / W / list.length;
         if (foil === 'half') {
-          entries.push({ c, foil: true, base: share / 2, v: foilPrice(c) }, { c, foil: false, base: share / 2, v: c.price });
-        } else entries.push({ c, foil, base: share, v: foil ? foilPrice(c) : c.price });
+          entries.push({ c, foil: true, base: share / 2, v: realizable(foilPrice(c)) }, { c, foil: false, base: share / 2, v: realizable(c.price) });
+        } else entries.push({ c, foil, base: share, v: realizable(foil ? foilPrice(c) : c.price) });
       }
     }
     return { n: sl.n, slot: sl.slot, entries, cum: [] as number[] };
@@ -244,7 +256,7 @@ export function tune(set: SetId): Tuned {
   return t;
 }
 
-/** Average pack value at real prices. */
+/** Average pack value at real prices (cheap cards at buylist value, see realizable). */
 export function expectedPackValue(set: SetId): number {
   const t = tune(set);
   return t.slots.reduce((a, sl) => a + sl.n * slotMean(sl.entries, t.ref, t.k), 0);
@@ -263,4 +275,45 @@ function fromRecipe(set: SetId): Pull[] {
     }
   }
   return out;
+}
+
+// ── What a box is worth opened, for every game ──
+
+const uniformMean = (list: Card[], foil: boolean) => (list.length ? list.reduce((t, c) => t + realizable(foil ? foilPrice(c) : c.price), 0) / list.length : 0);
+
+/** Riftbound: average pack value from the published odds (no simulation). */
+function riftboundPackMean(set: SetId): number {
+  const p = pools(set);
+  const f = ODDS.foilRarity;
+  let ev = 7 * uniformMean(p.common, false) + 3 * uniformMean(p.uncommon, false);
+  ev += 2 * ((1 - ODDS.epicPerRareSlot) * uniformMean(p.rare, false) + ODDS.epicPerRareSlot * uniformMean(p.epic.length ? p.epic : p.rare, false));
+  const over = p.over.length ? ODDS.overnumbered : 0;
+  const alt = p.alt.length ? ODDS.altArt : 0;
+  const overMean = p.sig.length ? (1 - ODDS.signedShare) * uniformMean(p.over, true) + ODDS.signedShare * uniformMean(p.sig, true) : uniformMean(p.over, true);
+  const plain = f.Common * uniformMean(p.common, true) + f.Uncommon * uniformMean(p.uncommon, true) + f.Rare * uniformMean(p.rare, true) + f.Epic * uniformMean(p.epic, true);
+  ev += over * overMean + alt * uniformMean(p.alt, true) + (1 - over - alt) * plain;
+  const altRune = p.altRune.length ? ODDS.altRune : 0;
+  ev += altRune * uniformMean(p.altRune, true) + (1 - altRune) * uniformMean(p.rune, false);
+  return ev;
+}
+
+/** Average value of one pack's cards at real prices (cheap cards at buylist value). */
+export function packMean(set: SetId): number {
+  return SETS[set].game === 'rb' ? riftboundPackMean(set) : expectedPackValue(set);
+}
+
+const floors = new Map<SetId, number>();
+/**
+ * Sealed price multiplier so that opening at market never beats keeping it sealed: if a box's cards are worth more than
+ * its real price, collectors would buy them all up, so the box trades at its opened value / BOX_RETURN.
+ */
+export function sealedFloor(set: SetId): number {
+  let f = floors.get(set);
+  if (f === undefined) {
+    const s = SETS[set];
+    f = Math.max(1, (packMean(set) * s.perBox) / BOX_RETURN / s.box);
+    floors.set(set, Math.round(f * 1000) / 1000);
+    f = floors.get(set)!;
+  }
+  return f;
 }

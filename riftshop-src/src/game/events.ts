@@ -4,6 +4,8 @@ import { between, pick, random, weighted } from './rng';
 import { tier } from './reputation';
 import type { GameState, SealedKind } from './types';
 import { addSealed, log, notify, sealedName, spend, startSpike } from './sim';
+import { reprint } from './cycles';
+import { sealedFloor } from './packs';
 
 // News that moves the market, and restock launches with pre-orders.
 
@@ -36,7 +38,7 @@ export interface EventDef {
 export const EVENTS: EventDef[] = [
   { id: 'viral', icon: '📈', title: 'Viral pull video', days: 0, weight: 6, apply: (g) => { const s = pick(SET_IDS); addHype(g, s, 1.3); return `Someone pulled a monster card on stream. ${SETS[s].name} packs and boxes are up 30%!`; } },
   { id: 'spoilers', icon: '🔮', title: 'Spoiler season', days: 0, weight: 5, apply: (g) => { const s = pick(SET_IDS); addHype(g, s, 1.15); return `New spoilers have everyone talking about ${SETS[s].name}: sealed up 15%.`; } },
-  { id: 'reprint', icon: '🖨️', title: 'Reprint announced', days: 0, weight: 4, apply: (g) => { const s = pick(SET_IDS); addHype(g, s, 0.8); return `The publisher announced another print run of ${SETS[s].name}. Sealed prices dropped 20% — good time to buy, bad time to sell.`; } },
+  { id: 'reprint', icon: '🖨️', title: 'Reprint announced', days: 0, weight: 4, apply: (g) => { const s = pick(SET_IDS.filter((x) => !SETS[x].collector)); addHype(g, s, 0.8); for (const c of SET_IDS.filter((x) => SETS[x].base === s)) addHype(g, c, 0.8); return reprint(g, s); } },
   { id: 'meta', icon: '🏆', title: 'Tournament results', days: 0, weight: 5, apply: (g) => { const c = startSpike(g, between(1.3, 2)); return `${c} won the big regional. Everyone wants ${c} cards now — prices jumped!`; } },
   { id: 'delays', icon: '🚚', title: 'Postal delays', days: 2, weight: 4, apply: () => 'The post is backed up: new orders take a day or two longer to arrive.' },
   { id: 'scams', icon: '🚨', title: 'Scam wave', days: 3, weight: 3, apply: () => 'Lots of reports of private sellers not shipping. Be careful buying from accounts with low ratings.' },
@@ -76,7 +78,8 @@ function rollEvent(g: GameState): void {
 
 /** Pre-order price per unit at Riftside Games: a little under MSRP. */
 export function preorderPrice(set: SetId, kind: SealedKind): number {
-  const box = SETS[set].msrpBox * 0.97;
+  // Just under MSRP, but stores don't take pre-orders far below what the box sells for.
+  const box = Math.max(SETS[set].msrpBox * 0.97, SETS[set].box * sealedFloor(set) * 0.85);
   return Math.round((kind === 'case' ? box * SETS[set].perCase : box) * 100) / 100;
 }
 
@@ -92,7 +95,7 @@ export function preordered(g: GameState): number {
 export function preorder(g: GameState, kind: 'box' | 'case'): string | null {
   const r = g.release;
   if (!r || r.day <= g.day) return 'No pre-orders open right now.';
-  const boxes = kind === 'case' ? 6 : 1;
+  const boxes = kind === 'case' ? SETS[r.set].perCase : 1;
   if (preordered(g) + boxes > preorderLimit(g)) return `That's your pre-order limit as a ${tier(g).name} (${preorderLimit(g)} boxes). Better feedback raises it.`;
   const cost = preorderPrice(r.set, kind);
   if (g.cash < cost) return 'Not enough cash.';

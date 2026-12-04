@@ -5,6 +5,7 @@ import { addFollowers } from './reputation';
 import type { GameState, Item, Meetup, Single, Visitor, VisitorKind } from './types';
 import { earn, giveItem, giveSingle, itemName, log, nextId, ownedSingles, owns, sealedCount, singleName, spend, takeItem, takeSingle } from './sim';
 import { activeEvent } from './events';
+import { soldFlow } from './selling';
 
 // Meeting people in real life: trade nights and card fairs. Cash in hand, no fees — and everyone haggles.
 
@@ -126,6 +127,7 @@ function deal(g: GameState, v: Visitor, price: number): string | null {
     const t = takeItem(g, v.item);
     if (!t) return 'You no longer have that.';
     earn(g, price);
+    soldFlow(g, t);
     m.earned += price;
     g.stats.sold += price;
     log(g, 'sale', `🤝 Sold ${itemName(v.item)} to ${v.name} at the ${m.kind === 'fair' ? 'fair' : 'trade night'} for ${fmt(price)} cash.`, price);

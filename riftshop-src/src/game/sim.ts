@@ -2,6 +2,7 @@ import { CARD_BY_ID, CARDS, GAMES, SET_IDS, SETS, kindLabel, type SetId } from '
 import { DAY_HOURS, fmt, itemValue, rawValue, sealedValue, singleValue } from './economy';
 import { COMPANIES, rollGrade, slabTitle } from './grading';
 import { openPack, type Pull } from './packs';
+import { inPrint, marketDay } from './cycles';
 import { between, gauss, pick, random } from './rng';
 import type { Company, FeedItem, GameState, Item, SealedKey, SealedKind, Single } from './types';
 import { ordersTick } from './market';
@@ -40,6 +41,12 @@ export function newGame(): GameState {
     marketSeed: Math.floor(random() * 1e9),
     market: { card: {}, sealed: {}, spike: null },
     hype: {},
+    flow: {},
+    cycle: {},
+    oop: [],
+    reprinted: [],
+    cardHype: {},
+    wholesaleWeek: { week: 0, boxes: 0 },
     event: null,
     release: null,
     preorders: [],
@@ -65,6 +72,9 @@ export function migrate(raw: Record<string, unknown>): GameState {
   // Per-card market moves are now worked out, not saved.
   g.market = { ...g.market, card: {} };
   if (typeof raw.marketSeed !== 'number') g.marketSeed = Math.floor(random() * 1e9);
+  if (!raw.flow) {
+    notify(g, '📊', 'The market got real', 'Wholesalers now only carry sets that are still in print, at about 65% of retail, with a weekly allocation. Opening boxes usually loses a little (keeping them sealed is safer). Dumping lots of one item pushes its price down for a few days, buying lots pushes it up. Each game now has booms and crashes — check Market mood on Home.');
+  }
   g.version = SAVE_VERSION;
   return g;
 }
@@ -279,6 +289,7 @@ export function endOfDay(g: GameState): void {
   g.bought = {};
   if (g.meetup && g.meetup.day < g.day) g.meetup = null;
   driftMarket(g);
+  marketDay(g);
   growFollowers(g);
   if ((g.day - 1) % 2 === 0) refreshTraders(g);
   newTradeOffers(g);
@@ -288,10 +299,10 @@ export function endOfDay(g: GameState): void {
 /** Daily market movement for sealed product (cards drift in economy.cardDrift), plus meta spikes. */
 export function driftMarket(g: GameState): void {
   SET_IDS.forEach((s) => {
-    // Older sets slowly appreciate.
-    const age = Math.max(0, 2026 - parseInt(SETS[s].date?.slice(0, 4) ?? '2026', 10)) + (SETS[s].game === 'rb' ? 4 - Math.min(4, SET_IDS.indexOf(s)) : 0);
+    // Out-of-print sealed slowly climbs (about 0.3% a day); in-print sealed just wanders.
     const m = g.market.sealed[s] ?? 1;
-    g.market.sealed[s] = Math.round(Math.max(0.6, Math.min(2.5, m * Math.exp(gauss() * 0.02 + age * 0.0015))) * 1000) / 1000;
+    const trend = inPrint(g, s) ? -0.0003 : 0.003;
+    g.market.sealed[s] = Math.round(Math.max(0.6, Math.min(3, m * Math.exp(gauss() * 0.02 + trend))) * 1000) / 1000;
   });
   const sp = g.market.spike;
   if (sp && g.day > sp.until) g.market.spike = null;

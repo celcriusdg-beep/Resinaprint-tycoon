@@ -1,4 +1,5 @@
-import { SETS } from '../data/cards';
+import { GAMES, SETS } from '../data/cards';
+import { PHASES } from '../game/cycles';
 import { fmt } from '../game/economy';
 import { activeEvent } from '../game/events';
 import { meetupToday } from '../game/meetups';
@@ -52,9 +53,27 @@ export function HomeScreen() {
         <details className="tiers-info">
           <summary className="small">How reputation works</summary>
           <p className="muted small">Every online sale and every trade can earn you feedback. Better feedback means more buyers see your listings, traders trust you a bit more, more listings, bigger pre-orders — and from Pro seller, wholesalers sell to you at B2B prices.</p>
-          {TIERS.map((x) => <span key={x.id} className="small">{x.icon} {x.name}: {x.min}+ · {x.listings} listings · buyers ×{x.buyers}{x.b2b ? ' · B2B' : ''}</span>)}
+          {TIERS.map((x) => <span key={x.id} className="small">{x.icon} {x.name}: {x.min}+ · {x.listings} listings · buyers ×{x.buyers}{x.b2b ? ` · B2B ${x.allocation} boxes/week` : ''}</span>)}
         </details>
       </div>
+
+      <Section title="Market mood">
+        <div className="mood-row">
+          {GAMES.map((x) => {
+            const c = g.cycle?.[x.id];
+            const ph = PHASES[c?.phase ?? 'normal'];
+            const pct = Math.round(((c?.mult ?? 1) - 1) * 100);
+            return (
+              <div key={x.id} className={`mood ${c?.phase ?? 'normal'}`}>
+                <span className="small">{x.icon} {x.name}</span>
+                <b>{ph.icon} {ph.label}</b>
+                <span className={`small ${pct > 0 ? 'up' : pct < 0 ? 'down' : 'muted'}`}>{pct > 0 ? '+' : ''}{pct}% prices</span>
+              </div>
+            );
+          })}
+        </div>
+        <p className="muted small">Each game has booms and crashes: buy in a crash, sell in a boom. Sets that go out of print slowly climb; reprints knock them back.{g.oop?.length ? ` Out of print since you started: ${g.oop.map((s) => SETS[s].name).join(', ')}.` : ''}</p>
+      </Section>
 
       {ev && (
         <div className="event-card">
