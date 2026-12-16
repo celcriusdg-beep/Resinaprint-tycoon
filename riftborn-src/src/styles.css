@@ -229,3 +229,8 @@ details.card.more { display: block; }
 .tb.emo { font-size: 16px; }
 .uemoji.small { font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .howto .icon-slots { margin-top: 8px; }
+.stars { font-size: 18px; color: var(--warn); letter-spacing: 1px; }
+.stars .cemoji { width: 22px; height: 22px; }
+.ok { color: var(--good); }
+.icon-slot i { font-style: normal; font-size: 11px; }
+.avatar-row textarea { min-height: 46px; font-size: 15px; }

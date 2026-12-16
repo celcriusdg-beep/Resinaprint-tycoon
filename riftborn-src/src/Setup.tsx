@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { parseWebhook, webhookInfo } from './discord';
-import { ICONS, POST_TYPES, exportCode, importCode, type Channel } from './posts';
-import { CUSTOM_RE, emojiCode, emojiUrl, parseEmoji } from './emoji';
+import { EXTRA_EMOJIS, ICONS, POST_TYPES, exportCode, importCode, slotFor, type Channel } from './posts';
+import { CUSTOM_RE, emojiCode, emojiUrl, parseAll, parseEmoji, type CustomEmoji } from './emoji';
 import { uid, useStore } from './store';
 import { Button, Card, Label } from './ui';
 
@@ -182,15 +182,32 @@ function EmojiSetup() {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [broken, setBroken] = useState<string | null>(null);
-  const parsed = code.trim() ? parseEmoji(code, name) : null;
+  const [showLine, setShowLine] = useState(false);
+  const many = parseAll(code);
+  const parsed = many.length > 1 ? null : code.trim() ? parseEmoji(code, name) : null;
   const list = settings.emojis ?? [];
   const icons = settings.icons ?? {};
 
   function add() {
-    if (!parsed) return;
-    update((s) => ({ ...s, emojis: [...(s.emojis ?? []).filter((e) => e.id !== parsed.id), parsed] }));
+    const list: CustomEmoji[] = many.length > 1 ? many : parsed ? [parsed] : [];
+    if (!list.length) return;
+    let filled = 0;
+    update((s) => {
+      const icons = { ...(s.icons ?? {}) };
+      // Emojis named like the suggestions (rb_star, rb_monster…) go straight into their spot.
+      for (const e of list) {
+        const slot = slotFor(e.name);
+        if (slot) { icons[slot] = emojiCode(e); filled++; }
+      }
+      const ids = new Set(list.map((e) => e.id));
+      return { ...s, emojis: [...(s.emojis ?? []).filter((e) => !ids.has(e.id)), ...list], icons };
+    });
     setCode(''); setName('');
-    useStore.getState().say(`Added :${parsed.name}:`);
+    useStore.getState().say(list.length > 1 ? `Added ${list.length} emojis${filled ? ` and filled ${filled} emoji spot${filled > 1 ? 's' : ''}` : ''}.` : `Added :${list[0].name}:${filled ? ' and put it in its spot' : ''}.`);
+  }
+  async function copyLine() {
+    const line = [...ICONS.map((i) => i.pack), ...EXTRA_EMOJIS].map((n) => `\\:${n}:`).join(' ');
+    try { await navigator.clipboard.writeText(line); useStore.getState().say('Copied. Paste it in any Discord channel and send.'); } catch { setShowLine(true); }
   }
   function remove(id: string) {
     update((s) => {
@@ -216,9 +233,9 @@ function EmojiSetup() {
       )}
       <div className="add-channel">
         <b>Add an emoji</b>
-        <Label text="Emoji code or link" hint={code.trim() && !parsed ? <span className="err">That isn't an emoji code. It looks like {'<:xenako:123456789012345678>'} or a cdn.discordapp.com/emojis/… link.</span> : undefined}>
+        <Label text="Emoji code or link" hint={many.length > 1 ? <span className="ok">Found {many.length} emojis — {many.filter((e) => slotFor(e.name)).length} go straight into their spot.</span> : code.trim() && !parsed ? <span className="err">That isn't an emoji code. It looks like {'<:xenako:123456789012345678>'} or a cdn.discordapp.com/emojis/… link.</span> : undefined}>
           <div className="avatar-row">
-            <input type="text" autoComplete="off" autoCapitalize="off" placeholder="<:xenako:123456789012345678>" value={code} onChange={(e) => setCode(e.target.value)} />
+            <textarea rows={1} autoComplete="off" autoCapitalize="off" placeholder="<:xenako:123456789012345678>" value={code} onChange={(e) => setCode(e.target.value)} />
             {parsed && broken !== parsed.id && <img key={parsed.id} src={emojiUrl(parsed.id, parsed.animated, 96)} alt="" onError={() => setBroken(parsed.id)} />}
           </div>
         </Label>
@@ -226,8 +243,18 @@ function EmojiSetup() {
         <Label text="Name (optional)">
           <input type="text" autoCapitalize="off" placeholder={parsed?.name ?? 'xenako'} value={name} onChange={(e) => setName(e.target.value)} />
         </Label>
-        <Button kind="primary" wide disabled={!parsed} onClick={add}>Add emoji</Button>
+        <Button kind="primary" wide disabled={!parsed && many.length < 2} onClick={add}>{many.length > 1 ? `Add ${many.length} emojis` : 'Add emoji'}</Button>
       </div>
+      <details className="howto">
+        <summary>Made a whole set? Add them all at once</summary>
+        <ol>
+          <li>Upload your emojis in Discord (Server Settings → Emoji) with these names: <code>{[...ICONS.map((i) => i.pack), ...EXTRA_EMOJIS].join(', ')}</code>.</li>
+          <li>Tap <b>Copy the line</b>, paste it in any channel (a private one is fine) and send.</li>
+          <li>Discord shows every emoji's code. Long-press that message → <b>Copy Text</b>, paste it in the box above and tap <b>Add</b>. Each emoji goes straight into its spot (rb_star → threat star, rb_monster → new monster…).</li>
+        </ol>
+        <Button small onClick={copyLine}>Copy the line</Button>
+        {showLine && <textarea className="code" readOnly rows={3} value={[...ICONS.map((i) => i.pack), ...EXTRA_EMOJIS].map((n) => `\\:${n}:`).join(' ')} onFocus={(e) => e.target.select()} />}
+      </details>
       <details className="howto">
         <summary>How do I get an emoji's code?</summary>
         <ol>
@@ -247,7 +274,7 @@ function EmojiSetup() {
           return (
             <label key={ic.key} className="icon-slot">
               <EmojiView value={v || ic.def} />
-              <span className="small">{ic.label}</span>
+              <span className="small">{ic.label}<i className="muted"> · {ic.pack}</i></span>
               <select value={v} onChange={(e) => setIcon(ic.key, e.target.value)}>
                 <option value="">{ic.def} default</option>
                 {list.map((e) => <option key={e.id} value={emojiCode(e)}>:{e.name}:</option>)}

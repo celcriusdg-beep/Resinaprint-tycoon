@@ -34,6 +34,18 @@ export function parseEmoji(input: string, name = ''): CustomEmoji | null {
   return null;
 }
 
+/** Every emoji code in a pasted message (e.g. what Discord shows after you send \:rb_star: \:rb_monster: …). */
+export function parseAll(text: string): CustomEmoji[] {
+  const seen = new Set<string>();
+  const out: CustomEmoji[] = [];
+  for (const m of text.matchAll(new RegExp(CUSTOM_RE.source, 'g'))) {
+    if (seen.has(m[3])) continue;
+    seen.add(m[3]);
+    out.push({ animated: m[1] === 'a', name: m[2], id: m[3] });
+  }
+  return out;
+}
+
 export function emojiCode(e: CustomEmoji): string {
   return `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>`;
 }

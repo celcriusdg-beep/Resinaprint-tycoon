@@ -237,17 +237,17 @@ check('poll sent', !!p4 && p4.payload.poll?.answers.length === 3 && p4.payload.p
 // Server emojis
 await click('Setup', '.tabs button');
 await wait(300);
-await page.fill('input[placeholder="<:xenako:123456789012345678>"]', '<:xenako:112233445566778899>');
+await page.fill('[placeholder="<:xenako:123456789012345678>"]', '<:xenako:112233445566778899>');
 await click('Add emoji');
-await page.fill('input[placeholder="<:xenako:123456789012345678>"]', 'https://cdn.discordapp.com/emojis/223344556677889900.gif?size=96');
+await page.fill('[placeholder="<:xenako:123456789012345678>"]', 'https://cdn.discordapp.com/emojis/223344556677889900.gif?size=96');
 await page.locator('label:has-text("Name (optional)") input').fill('skull');
 await click('Add emoji');
 await wait(200);
 check('two server emojis added', await page.evaluate(() => document.querySelectorAll('.emoji-grid .emoji-pick').length === 2));
-await page.fill('input[placeholder="<:xenako:123456789012345678>"]', '<:fake:100000000000000001>');
+await page.fill('[placeholder="<:xenako:123456789012345678>"]', '<:fake:100000000000000001>');
 const warned = await page.waitForFunction(() => [...document.querySelectorAll('.hint.err')].some((e) => e.textContent.includes('no emoji with ID')), null, { timeout: 15000 }).then(() => true, () => false);
 check('warns when an emoji ID does not exist', warned);
-await page.fill('input[placeholder="<:xenako:123456789012345678>"]', '');
+await page.fill('[placeholder="<:xenako:123456789012345678>"]', '');
 await page.evaluate(() => [...document.querySelectorAll('details.howto')].find((d) => d.textContent.includes('Swap the app')).open = true);
 await page.evaluate(() => {
   const slot = (label, text) => { const el = [...document.querySelectorAll('.icon-slot')].find((x) => x.textContent.includes(label)); const sel = el.querySelector('select'); const opt = [...sel.options].find((o) => o.textContent.includes(text)); sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); };
@@ -279,6 +279,31 @@ await page.waitForFunction(() => document.querySelector('.toast'), null, { timeo
 await wait(400);
 const p5 = posts[before3];
 check('sent with server emojis', !!p5 && p5.payload.content.includes('## <:xenako:112233445566778899> New monster: XENAKO') && p5.payload.embeds[0].fields[0].value.startsWith('<a:skull:223344556677889900>') && p5.payload.embeds[0].description.includes('<:xenako:112233445566778899>'), JSON.stringify(p5?.payload?.content));
+
+// Whole emoji set at once + threat stars
+await click('Setup', '.tabs button');
+await wait(300);
+await page.fill('[placeholder="<:xenako:123456789012345678>"]', '<:rb_star:300000000000000001> <a:rb_star_hard:300000000000000002> <:rb_star_empty:300000000000000003>\n<:rb_fire:300000000000000005>');
+await wait(200);
+check('bulk paste recognised', await page.evaluate(() => document.querySelector('.ok')?.textContent.includes('Found 4 emojis — 3 go straight')));
+await click('Add 4 emojis');
+await wait(300);
+check('stars filled into their spots', await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('riftborn-settings')); return st.icons.star === '<:rb_star:300000000000000001>' && st.icons.starhard === '<a:rb_star_hard:300000000000000002>' && st.icons.starempty === '<:rb_star_empty:300000000000000003>'; }));
+await click('Post', '.tabs button');
+await page.evaluate(() => [...document.querySelectorAll('.type')].find((b) => b.textContent.includes('monster'))?.click());
+await wait(200);
+await page.fill('input[placeholder="Glaciarch"]', 'Xenako');
+await page.fill('input[type=range]', '8');
+await page.evaluate(() => [...document.querySelectorAll('.check')].find((l) => l.textContent.includes('Harder monster'))?.querySelector('input').click());
+await wait(200);
+check('star preview under the slider', await page.evaluate(() => document.querySelector('.stars')?.textContent.includes('8/10') && document.querySelectorAll('.stars img, .stars').length > 0));
+const before4 = posts.length;
+await page.click('.send-bar .btn.primary');
+await page.waitForFunction((n) => true, null);
+await wait(1200);
+const p6 = posts[before4];
+const tf = p6?.payload?.embeds?.[0]?.fields?.[0];
+check('sent with 8 purple flame stars + 2 empty', !!tf && tf.name.endsWith('Threat — Hard') && tf.value.includes('<a:rb_star_hard:300000000000000002>'.repeat(8) + '<:rb_star_empty:300000000000000003>'.repeat(2) + ' 8/10'), JSON.stringify(tf));
 
 check('no console errors', errors.length === 0, errors.join(' | '));
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

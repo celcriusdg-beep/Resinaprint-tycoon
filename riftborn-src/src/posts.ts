@@ -82,7 +82,8 @@ export const POST_TYPES: PostTypeDef[] = [
     fields: [
       { key: 'name', label: 'Monster name', kind: 'text', placeholder: 'Glaciarch', required: true },
       { key: 'epithet', label: 'Nickname (optional)', kind: 'text', placeholder: 'The Frozen Tyrant' },
-      { key: 'threat', label: 'Threat level', kind: 'threat' },
+      { key: 'threat', label: 'Threat level (0–10)', kind: 'threat' },
+      { key: 'hard', label: '🟣 Harder monster — purple flame stars', kind: 'toggle' },
       { key: 'habitat', label: 'Habitat', kind: 'text', placeholder: 'Frost Rift' },
       { key: 'weakness', label: 'Weakness', kind: 'text', placeholder: '🔥 Fire, ⚡ Thunder' },
       { key: 'drops', label: 'Drops (optional)', kind: 'text', placeholder: 'Glacial Fang, Frozen Core' },
@@ -148,31 +149,44 @@ export interface Settings {
 }
 
 /** Every emoji the app puts in posts, which you can swap for your own server emojis. */
-export const ICONS: { key: string; label: string; def: string }[] = [
-  { key: 'update', label: 'Update', def: '🚀' },
-  { key: 'patch', label: 'Patch notes', def: '🛠️' },
-  { key: 'peek', label: 'Sneak peek', def: '👀' },
-  { key: 'announce', label: 'Announcement', def: '📢' },
-  { key: 'event', label: 'Event', def: '🎉' },
-  { key: 'monster', label: 'New monster', def: '🐉' },
-  { key: 'poll', label: 'Poll', def: '📊' },
-  { key: 'maintenance', label: 'Maintenance', def: '🔧' },
-  { key: 'added', label: 'Patch: New', def: '✨' },
-  { key: 'changed', label: 'Patch: Changed', def: '🔧' },
-  { key: 'fixed', label: 'Patch: Fixed', def: '🐞' },
-  { key: 'threat', label: 'Monster: Threat', def: '☠️' },
-  { key: 'habitat', label: 'Monster: Habitat', def: '🗺️' },
-  { key: 'weakness', label: 'Monster: Weakness', def: '🎯' },
-  { key: 'drops', label: 'Monster: Drops', def: '💎' },
-  { key: 'starts', label: 'Event: Starts', def: '🕒' },
-  { key: 'ends', label: 'Event: Ends', def: '🏁' },
-  { key: 'rewards', label: 'Event: Rewards', def: '🎁' },
-  { key: 'down', label: 'Maintenance: Starts', def: '⏳' },
-  { key: 'back', label: 'Maintenance: Back online', def: '✅' },
-  { key: 'compensation', label: 'Maintenance: Compensation', def: '🎁' },
-  { key: 'play', label: 'Play on Roblox', def: '▶️' },
+/** `pack`: the name we suggest when you upload your own emoji for this spot (pasting codes with these names fills the spot). */
+export const ICONS: { key: string; label: string; def: string; pack: string }[] = [
+  { key: 'update', label: 'Update', def: '🚀', pack: 'rb_update' },
+  { key: 'patch', label: 'Patch notes', def: '🛠️', pack: 'rb_patch' },
+  { key: 'peek', label: 'Sneak peek', def: '👀', pack: 'rb_peek' },
+  { key: 'announce', label: 'Announcement', def: '📢', pack: 'rb_announce' },
+  { key: 'event', label: 'Event', def: '🎉', pack: 'rb_event' },
+  { key: 'monster', label: 'New monster', def: '🐉', pack: 'rb_monster' },
+  { key: 'poll', label: 'Poll', def: '📊', pack: 'rb_poll' },
+  { key: 'maintenance', label: 'Maintenance', def: '🔧', pack: 'rb_maintenance' },
+  { key: 'added', label: 'Patch: New', def: '✨', pack: 'rb_new' },
+  { key: 'changed', label: 'Patch: Changed', def: '🔧', pack: 'rb_changed' },
+  { key: 'fixed', label: 'Patch: Fixed', def: '🐞', pack: 'rb_fixed' },
+  { key: 'threat', label: 'Monster: Threat', def: '☠️', pack: 'rb_threat' },
+  { key: 'star', label: 'Threat star', def: '★', pack: 'rb_star' },
+  { key: 'starhard', label: 'Threat star (harder monster)', def: '🔥', pack: 'rb_star_hard' },
+  { key: 'starempty', label: 'Threat star (empty)', def: '☆', pack: 'rb_star_empty' },
+  { key: 'habitat', label: 'Monster: Habitat', def: '🗺️', pack: 'rb_habitat' },
+  { key: 'weakness', label: 'Monster: Weakness', def: '🎯', pack: 'rb_weakness' },
+  { key: 'drops', label: 'Monster: Drops', def: '💎', pack: 'rb_drops' },
+  { key: 'starts', label: 'Event: Starts', def: '🕒', pack: 'rb_starts' },
+  { key: 'ends', label: 'Event: Ends', def: '🏁', pack: 'rb_ends' },
+  { key: 'rewards', label: 'Event: Rewards', def: '🎁', pack: 'rb_rewards' },
+  { key: 'down', label: 'Maintenance: Starts', def: '⏳', pack: 'rb_down' },
+  { key: 'back', label: 'Maintenance: Back online', def: '✅', pack: 'rb_online' },
+  { key: 'compensation', label: 'Maintenance: Compensation', def: '🎁', pack: 'rb_gift' },
+  { key: 'play', label: 'Play on Roblox', def: '▶️', pack: 'rb_play' },
 ];
 const ICON_DEFAULT = Object.fromEntries(ICONS.map((i) => [i.key, i.def]));
+const SLOT_BY_NAME = Object.fromEntries(ICONS.map((i) => [i.pack, i.key]));
+
+/** Extra emojis worth making (not tied to a spot): element icons for monster weaknesses, and the logo. */
+export const EXTRA_EMOJIS = ['rb_fire', 'rb_water', 'rb_thunder', 'rb_ice', 'rb_dragon', 'rb_logo'];
+
+/** Which spot an emoji with this name fills (rb_star → threat star …), if any. */
+export function slotFor(name: string): string | undefined {
+  return SLOT_BY_NAME[name.toLowerCase()];
+}
 
 export function icon(s: Pick<Settings, 'icons'> | undefined, key: string): string {
   return (s?.icons?.[key] ?? '').trim() || ICON_DEFAULT[key] || '';
@@ -231,9 +245,19 @@ export function bullets(text: string): string {
   return text.split('\n').map((l) => l.trim().replace(/^[-•*]\s*/, '')).filter(Boolean).map((l) => `• ${l}`).join('\n');
 }
 
-export function threatBar(n: number): string {
-  const v = Math.max(1, Math.min(10, Math.round(n)));
-  return `${'★'.repeat(v)}${'☆'.repeat(10 - v)} ${v}/10`;
+/** 0–10 from the slider's value ('' = the default 5). */
+export function threatLevel(raw: string | undefined): number {
+  const n = raw === undefined || raw === '' ? 5 : parseFloat(raw);
+  return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : 5;
+}
+
+/**
+ * The threat stars: filled stars (or purple flames for harder monsters), then empty ones. Each can be your own
+ * server emoji (Setup → Server emojis); custom emojis show fine here because the stars are in the field's value.
+ */
+export function threatBar(n: number, hard = false, s?: Pick<Settings, 'icons'>): string {
+  const v = Math.max(0, Math.min(10, Math.round(n)));
+  return `${icon(s, hard ? 'starhard' : 'star').repeat(v)}${icon(s, 'starempty').repeat(10 - v)} ${v}/10`;
 }
 
 /** Date from an <input type="datetime-local"> value (local time). */
@@ -276,7 +300,7 @@ function parts(d: Draft, s?: Settings): Parts {
       if (v('rewards')) fields.push({ name: `${i('rewards')} Rewards`, value: bullets(v('rewards')) });
       return { title: `${i('event')} ${v('title')}`, description: v('body'), fields };
     case 'monster':
-      fields.push({ name: `${i('threat')} Threat`, value: threatBar(parseFloat(v('threat')) || 5) });
+      fields.push({ name: `${i('threat')} Threat${v('hard') ? ' — Hard' : ''}`, value: threatBar(threatLevel(v('threat')), !!v('hard'), s) });
       if (v('habitat')) fields.push({ name: `${i('habitat')} Habitat`, value: v('habitat'), inline: true });
       if (v('weakness')) fields.push({ name: `${i('weakness')} Weakness`, value: v('weakness'), inline: true });
       if (v('drops')) fields.push({ name: `${i('drops')} Drops`, value: v('drops'), inline: true });

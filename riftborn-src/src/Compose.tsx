@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { checkMessage, messageLink, parseWebhook, send, webhookInfo } from './discord';
 import { shrink, thumbnail } from './images';
-import { COLORS, POST_TYPES, TYPE_BY_ID, buildPost, missing, newDraft, plainTitle, threatBar, type FieldDef, type PostType } from './posts';
+import { COLORS, POST_TYPES, TYPE_BY_ID, buildPost, missing, newDraft, plainTitle, threatBar, threatLevel, type FieldDef, type PostType } from './posts';
+import { md } from './Preview';
 import { DiscordPreview } from './Preview';
 import { uid, useStore, type DraftPhoto } from './store';
 import { Button, Card, Label, Modal, Seg } from './ui';
@@ -243,14 +244,8 @@ function FieldInput({ def, value, onChange }: { def: FieldDef; value: string; on
           <input type="datetime-local" value={value} onChange={(e) => onChange(e.target.value)} />
         </Label>
       );
-    case 'threat': {
-      const n = parseFloat(value) || 5;
-      return (
-        <Label text={label} hint={threatBar(n)}>
-          <input type="range" min={1} max={10} step={1} value={n} onChange={(e) => onChange(e.target.value)} />
-        </Label>
-      );
-    }
+    case 'threat':
+      return <ThreatInput label={label} value={value} onChange={onChange} />;
     case 'select':
       return (
         <Label text={label} hint={def.hint}>
@@ -268,4 +263,16 @@ function FieldInput({ def, value, onChange }: { def: FieldDef; value: string; on
         </Label>
       );
   }
+}
+
+/** Threat slider with a live preview of the stars (your own emojis if you set them). */
+function ThreatInput({ label, value, onChange }: { label: React.ReactNode; value: string; onChange: (v: string) => void }) {
+  const settings = useStore((s) => s.settings);
+  const hard = useStore((s) => !!s.draft.values.hard);
+  const n = threatLevel(value);
+  return (
+    <Label text={label} hint={<span className="stars" dangerouslySetInnerHTML={{ __html: md(threatBar(n, hard, settings)) }} />}>
+      <input type="range" min={0} max={10} step={1} value={n} onChange={(e) => onChange(e.target.value)} />
+    </Label>
+  );
 }

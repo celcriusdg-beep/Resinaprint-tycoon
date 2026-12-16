@@ -43,6 +43,11 @@ ask for its code/hosting first.
   emoji in a poll answer becomes `poll_media.emoji.id`. UI: 😀 button on every text box (picker), Setup → Server emojis
   (add, preview with "no such emoji" warning, swap slots). Webhooks need @everyone "Use External Emojis" in the channel if
   emojis show as :name: text. Tests: `tests/emoji.test.ts`. Environment also allows cdn.discordapp.com (emoji pictures).
+- Threat stars (17 Dec 2026): monster threat is 0–10 (`threatLevel`, default 5) with icon spots `star`, `starhard`
+  (used when the post's "Harder monster" toggle `hard` is on: purple flame stars) and `starempty`; `threatBar(n, hard, s)`.
+  Every icon spot has a suggested emoji name `pack` (rb_star, rb_star_hard, rb_monster…; `slotFor`). Setup accepts a whole
+  pasted Discord message of emoji codes (`parseAll`) and fills matching spots. Gemini prompts for the full set:
+  `riftborn-src/EMOJI_PROMPTS.md` (the user makes the art with Gemini; nothing generated here).
 - `images.ts`: shrink photos on the phone (≤ 2048 px JPEG, quality down to ~0.6, then 1600 px) to ~900 KB; GIFs and
   small images untouched. `store.ts`: zustand; settings/draft/history in localStorage, draft photos in IndexedDB.
 - UI: `Compose.tsx` (Post tab), `Preview.tsx` (Discord-look preview, small markdown renderer), `Sent.tsx` (history,

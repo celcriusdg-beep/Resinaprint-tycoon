@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { emojiCode, emojiUrl, parseEmoji, stripCustom } from '../src/emoji';
+import { emojiCode, emojiUrl, parseAll, parseEmoji, stripCustom } from '../src/emoji';
 import { checkMessage } from '../src/discord';
 import { md } from '../src/Preview';
-import { DEFAULT_SETTINGS, buildPost, icon, importCode, exportCode, newDraft, plainTitle, type Draft, type Settings } from '../src/posts';
+import { DEFAULT_SETTINGS, buildPost, icon, importCode, exportCode, newDraft, plainTitle, threatBar, threatLevel, slotFor, ICONS, type Draft, type Settings } from '../src/posts';
 
 const XEN = '<:xenako:112233445566778899>';
 const SKULL = '<a:skull:223344556677889900>';
@@ -88,5 +88,46 @@ describe('posting with server emojis', () => {
     const back = importCode(exportCode(settings))!;
     expect(back.emojis).toHaveLength(2);
     expect(back.icons.monster).toBe(XEN);
+  });
+});
+
+describe('threat stars', () => {
+  const STAR = '<:rb_star:300000000000000001>';
+  const FLAME = '<a:rb_flame:300000000000000002>';
+  const EMPTY = '<:rb_star_empty:300000000000000003>';
+  const icons = { star: STAR, starhard: FLAME, starempty: EMPTY };
+
+  it('0 to 10, default 5', () => {
+    expect(threatLevel('')).toBe(5);
+    expect(threatLevel('0')).toBe(0);
+    expect(threatLevel('12')).toBe(10);
+    expect(threatBar(0)).toBe('☆☆☆☆☆☆☆☆☆☆ 0/10');
+    expect(threatBar(3, true)).toBe('🔥🔥🔥☆☆☆☆☆☆☆ 3/10');
+  });
+
+  it('uses your own star emojis, purple flames for harder monsters', () => {
+    expect(threatBar(2, false, { icons })).toBe(`${STAR}${STAR}${EMPTY.repeat(8)} 2/10`);
+    expect(threatBar(10, true, { icons })).toBe(`${FLAME.repeat(10)} 10/10`);
+    const s: Settings = { ...settings, icons: { ...settings.icons, ...icons } };
+    const d: Draft = { ...newDraft('monster', s), channelId: 'a', values: { name: 'Xenako', threat: '9', hard: '1' } };
+    const f = buildPost(d, s, []).payload.embeds![0].fields![0];
+    expect(f.name).toBe('Threat — Hard');
+    expect(f.value).toBe(`${SKULL} ${FLAME.repeat(9)}${EMPTY} 9/10`);
+    expect(f.value.length).toBeLessThan(1024);
+  });
+});
+
+describe('adding a whole set at once', () => {
+  it('reads every code in a pasted Discord message and knows each spot', () => {
+    const msg = '<:rb_star:300000000000000001> <a:rb_star_hard:300000000000000002>\n<:rb_monster:300000000000000004> <:rb_fire:300000000000000005> <:rb_star:300000000000000001>';
+    const all = parseAll(msg);
+    expect(all.map((e) => e.name)).toEqual(['rb_star', 'rb_star_hard', 'rb_monster', 'rb_fire']);
+    expect(all[1].animated).toBe(true);
+    expect(slotFor('rb_star')).toBe('star');
+    expect(slotFor('RB_Star_Hard')).toBe('starhard');
+    expect(slotFor('rb_monster')).toBe('monster');
+    expect(slotFor('rb_fire')).toBeUndefined();
+    // Every spot has a unique suggested name.
+    expect(new Set(ICONS.map((i) => i.pack)).size).toBe(ICONS.length);
   });
 });
