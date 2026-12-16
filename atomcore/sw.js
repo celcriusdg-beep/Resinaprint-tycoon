@@ -1,5 +1,5 @@
 // Replaces ATOMCORE's old service worker: clears only ATOMCORE's caches,
-// unregisters itself and sends open windows to Rift Shop.
+// unregisters itself and sends open windows to ../riftshop/.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {

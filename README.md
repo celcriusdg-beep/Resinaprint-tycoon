@@ -75,9 +75,10 @@ Studio scene (js/workshop.js), story chapters, regulars, events and figure shelf
 ## 3.7 Shop and machines
 Shop hub (js/shop.js), machine illustrations (js/machart.js) and the machine catalogue, fleet and tuning UI (js/machui.js).
 
-## Rift Shop
-A private Riftbound card-shop game in `riftshop/` (built PWA) with its TypeScript/React source in `riftshop-src/`.
-Run a card shop: buy sealed product from a distributor, sell to customers, open packs with Riftbound's published
-pull rates, sell singles, grade cards and collect sets. Card data comes from Riot's official card gallery; card
-pictures load from Riot's CDN at runtime (not stored here); prices are TCGplayer market prices. Unofficial fan
-project, not endorsed by Riot Games. `atomcore/` only redirects old ATOMCORE installs to Rift Shop.
+## Riftborn Updates
+A private phone app (PWA) in `riftshop/` (built) with its TypeScript/React source in `riftborn-src/`, for posting
+game updates about Riftborn (a Roblox game) to Discord: updates, patch notes, sneak peeks, announcements, events,
+new monsters and maintenance notices, with photos. It posts through each channel's Discord webhook link, which stays
+on the device (no bot token, no server). The address `/riftshop/` is kept so the existing home-screen icon opens it;
+the earlier Rift Trader card game is in git history (last commit: "Economy revamp: harder late game and market cycles").
+`atomcore/` only redirects old ATOMCORE installs here.

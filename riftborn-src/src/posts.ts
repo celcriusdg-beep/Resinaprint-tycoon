@@ -1,0 +1,295 @@
+import { LIMITS, timeTag, type Embed, type EmbedField, type MessagePayload, type OutFile } from './discord';
+
+// The kinds of game updates you can post, and how each becomes a Discord message.
+
+export type PostType = 'update' | 'patch' | 'peek' | 'announce' | 'event' | 'monster' | 'maintenance';
+
+export interface FieldDef {
+  key: string;
+  label: string;
+  kind: 'text' | 'textarea' | 'lines' | 'datetime' | 'threat';
+  placeholder?: string;
+  required?: boolean;
+  /** Shown under the field. */
+  hint?: string;
+}
+
+export interface PostTypeDef {
+  id: PostType;
+  name: string;
+  icon: string;
+  color: number;
+  blurb: string;
+  fields: FieldDef[];
+  /** Add the "Play on Roblox" link by default. */
+  play: boolean;
+}
+
+const LINES_HINT = 'One per line — they become bullet points.';
+
+export const POST_TYPES: PostTypeDef[] = [
+  {
+    id: 'update', name: 'Update', icon: '🚀', color: 0x8b5cf6, play: true, blurb: 'A new version is live.',
+    fields: [
+      { key: 'version', label: 'Version', kind: 'text', placeholder: 'v1.4' },
+      { key: 'title', label: 'Title', kind: 'text', placeholder: 'The Frost Rift', required: true },
+      { key: 'body', label: "What's new", kind: 'textarea', placeholder: 'A new region opened up past the glacier…' },
+      { key: 'highlights', label: 'Highlights', kind: 'lines', placeholder: 'New monster: Glaciarch\nIce weapons tree\nCo-op for 4 hunters', hint: LINES_HINT },
+    ],
+  },
+  {
+    id: 'patch', name: 'Patch notes', icon: '🛠️', color: 0x3b82f6, play: true, blurb: 'New, changed and fixed.',
+    fields: [
+      { key: 'version', label: 'Version', kind: 'text', placeholder: 'v1.4.2', required: true },
+      { key: 'title', label: 'Title (optional)', kind: 'text', placeholder: 'Balance pass' },
+      { key: 'note', label: 'Intro (optional)', kind: 'textarea', placeholder: 'Thanks for all the bug reports!' },
+      { key: 'added', label: '✨ New', kind: 'lines', placeholder: 'Great sword charge attack', hint: LINES_HINT },
+      { key: 'changed', label: '🔧 Changed', kind: 'lines', placeholder: 'Glaciarch has 10% less HP' },
+      { key: 'fixed', label: '🐞 Fixed', kind: 'lines', placeholder: 'Falling through the map in the Ember Caves' },
+    ],
+  },
+  {
+    id: 'peek', name: 'Sneak peek', icon: '👀', color: 0xf59e0b, play: false, blurb: 'Photos first, a short caption.',
+    fields: [
+      { key: 'title', label: 'Title (optional)', kind: 'text', placeholder: 'Sneak peek' },
+      { key: 'body', label: 'Caption', kind: 'textarea', placeholder: 'Something big is waking up in the deep rift… 👀' },
+    ],
+  },
+  {
+    id: 'announce', name: 'Announcement', icon: '📢', color: 0xef4444, play: true, blurb: 'News for the community.',
+    fields: [
+      { key: 'title', label: 'Title', kind: 'text', placeholder: 'Riftborn hit 10,000 visits!', required: true },
+      { key: 'body', label: 'Message', kind: 'textarea', placeholder: 'Thank you hunters…', required: true },
+    ],
+  },
+  {
+    id: 'event', name: 'Event', icon: '🎉', color: 0x10b981, play: true, blurb: 'With a live countdown.',
+    fields: [
+      { key: 'title', label: 'Event name', kind: 'text', placeholder: 'Double XP weekend', required: true },
+      { key: 'start', label: 'Starts', kind: 'datetime', required: true, hint: 'Everyone sees it in their own time zone, with a countdown.' },
+      { key: 'end', label: 'Ends (optional)', kind: 'datetime' },
+      { key: 'body', label: 'Details', kind: 'textarea', placeholder: 'Hunt anything for double XP and rare drops…' },
+      { key: 'rewards', label: 'Rewards (optional)', kind: 'lines', placeholder: 'Event title: Riftwalker\nGolden hunting horn', hint: LINES_HINT },
+    ],
+  },
+  {
+    id: 'monster', name: 'New monster', icon: '🐉', color: 0xdc2626, play: true, blurb: 'Show off a new monster.',
+    fields: [
+      { key: 'name', label: 'Monster name', kind: 'text', placeholder: 'Glaciarch', required: true },
+      { key: 'epithet', label: 'Nickname (optional)', kind: 'text', placeholder: 'The Frozen Tyrant' },
+      { key: 'threat', label: 'Threat level', kind: 'threat' },
+      { key: 'habitat', label: 'Habitat', kind: 'text', placeholder: 'Frost Rift' },
+      { key: 'weakness', label: 'Weakness', kind: 'text', placeholder: '🔥 Fire, ⚡ Thunder' },
+      { key: 'drops', label: 'Drops (optional)', kind: 'text', placeholder: 'Glacial Fang, Frozen Core' },
+      { key: 'body', label: 'Lore / description', kind: 'textarea', placeholder: 'Ancient, patient, and very cold…' },
+    ],
+  },
+  {
+    id: 'maintenance', name: 'Maintenance', icon: '🔧', color: 0x64748b, play: false, blurb: 'Servers down for a bit.',
+    fields: [
+      { key: 'start', label: 'Starts', kind: 'datetime', required: true },
+      { key: 'end', label: 'Back online (optional)', kind: 'datetime' },
+      { key: 'body', label: 'Why', kind: 'textarea', placeholder: 'Shutting down servers for the v1.5 update.' },
+      { key: 'compensation', label: 'Compensation (optional)', kind: 'text', placeholder: '500 gold for everyone who logs in this week' },
+    ],
+  },
+];
+
+export const TYPE_BY_ID = Object.fromEntries(POST_TYPES.map((t) => [t.id, t])) as Record<PostType, PostTypeDef>;
+
+export type Ping = 'none' | 'here' | 'everyone' | 'role';
+export type Style = 'embed' | 'plain';
+
+export interface Channel {
+  /** Local id. */
+  id: string;
+  name: string;
+  url: string;
+  /** Forum channel: each post starts a new thread named after the title. */
+  forum: boolean;
+  /** Filled in when the webhook is tested. */
+  guildId?: string;
+  discordChannelId?: string;
+  hookName?: string;
+}
+
+export interface Settings {
+  gameName: string;
+  /** Your Roblox game page. */
+  gameLink: string;
+  /** Name and picture the posts show (your bot's). */
+  botName: string;
+  avatarUrl: string;
+  /** A role to ping (its ID: Server settings → Roles → ⋯ → Copy role ID). */
+  roleId: string;
+  roleName: string;
+  channels: Channel[];
+  /** Default channel per post type. */
+  defaults: Partial<Record<PostType, string>>;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  gameName: 'Riftborn',
+  gameLink: '',
+  botName: 'Riftborn',
+  avatarUrl: '',
+  roleId: '',
+  roleName: '',
+  channels: [],
+  defaults: {},
+};
+
+export interface Draft {
+  type: PostType;
+  channelId: string;
+  values: Record<string, string>;
+  ping: Ping;
+  style: Style;
+  play: boolean;
+}
+
+export function newDraft(type: PostType, s: Settings): Draft {
+  return { type, channelId: s.defaults[type] ?? s.channels[0]?.id ?? '', values: {}, ping: 'none', style: 'embed', play: TYPE_BY_ID[type].play };
+}
+
+/** "a\n- b\n• c" → "• a\n• b\n• c" */
+export function bullets(text: string): string {
+  return text.split('\n').map((l) => l.trim().replace(/^[-•*]\s*/, '')).filter(Boolean).map((l) => `• ${l}`).join('\n');
+}
+
+export function threatBar(n: number): string {
+  const v = Math.max(1, Math.min(10, Math.round(n)));
+  return `${'★'.repeat(v)}${'☆'.repeat(10 - v)} ${v}/10`;
+}
+
+/** Date from an <input type="datetime-local"> value (local time). */
+export function parseLocal(v: string | undefined): Date | null {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Fields the post still needs before it can go out. */
+export function missing(d: Draft): string[] {
+  return TYPE_BY_ID[d.type].fields.filter((f) => f.required && !(d.values[f.key] ?? '').trim()).map((f) => f.label);
+}
+
+interface Parts { title: string; description: string; fields: EmbedField[] }
+
+function parts(d: Draft): Parts {
+  const v = (k: string) => (d.values[k] ?? '').trim();
+  const fields: EmbedField[] = [];
+  const when = (k: string, label: string, countdown: boolean) => {
+    const t = parseLocal(v(k));
+    if (t) fields.push({ name: label, value: countdown ? `${timeTag(t, 'F')}\n${timeTag(t, 'R')}` : timeTag(t, 'F'), inline: true });
+  };
+  const join = (...xs: string[]) => xs.filter(Boolean).join('\n\n');
+  switch (d.type) {
+    case 'update':
+      return { title: `🚀 ${v('version') ? `${v('version')} — ` : ''}${v('title')}`, description: join(v('body'), bullets(v('highlights'))), fields };
+    case 'patch': {
+      const sec = (label: string, k: string) => (v(k) ? `**${label}**\n${bullets(v(k))}` : '');
+      return { title: `🛠️ Patch notes ${v('version')}${v('title') ? ` — ${v('title')}` : ''}`, description: join(v('note'), sec('✨ New', 'added'), sec('🔧 Changed', 'changed'), sec('🐞 Fixed', 'fixed')), fields };
+    }
+    case 'peek':
+      return { title: `👀 ${v('title') || 'Sneak peek'}`, description: v('body'), fields };
+    case 'announce':
+      return { title: `📢 ${v('title')}`, description: v('body'), fields };
+    case 'event':
+      when('start', '🕒 Starts', true);
+      when('end', '🏁 Ends', false);
+      if (v('rewards')) fields.push({ name: '🎁 Rewards', value: bullets(v('rewards')) });
+      return { title: `🎉 ${v('title')}`, description: v('body'), fields };
+    case 'monster':
+      fields.push({ name: '☠️ Threat', value: threatBar(parseFloat(v('threat')) || 5) });
+      if (v('habitat')) fields.push({ name: '🗺️ Habitat', value: v('habitat'), inline: true });
+      if (v('weakness')) fields.push({ name: '🎯 Weakness', value: v('weakness'), inline: true });
+      if (v('drops')) fields.push({ name: '💎 Drops', value: v('drops'), inline: true });
+      return { title: `🐉 New monster: ${v('name')}${v('epithet') ? ` — ${v('epithet')}` : ''}`, description: v('body'), fields };
+    case 'maintenance':
+      when('start', '⏳ Starts', true);
+      when('end', '✅ Back online', false);
+      if (v('compensation')) fields.push({ name: '🎁 Compensation', value: v('compensation') });
+      return { title: '🔧 Maintenance', description: v('body'), fields };
+  }
+}
+
+/** Plain title for a forum thread name or the history list. */
+export function plainTitle(d: Draft): string {
+  return parts(d).title.slice(0, LIMITS.threadName);
+}
+
+export interface Photo { name: string; blob: Blob }
+
+/**
+ * Build the Discord message. Photos become attachments: the first is the big picture in the card,
+ * up to three more join it as a gallery (needs your game link, Discord groups cards that share a link).
+ */
+export function buildPost(d: Draft, s: Settings, photos: Photo[], now = new Date()): { payload: MessagePayload; files: OutFile[] } {
+  const t = TYPE_BY_ID[d.type];
+  const p = parts(d);
+  const files: OutFile[] = photos.map((ph, i) => ({ name: `photo${i + 1}${extension(ph)}`, blob: ph.blob }));
+  const link = s.gameLink.trim();
+  const fields = [...p.fields];
+  if (d.play && link) fields.push({ name: '▶️ Play', value: `[Play ${s.gameName || 'the game'} on Roblox](${link})` });
+
+  const mention = d.ping === 'here' ? '@here' : d.ping === 'everyone' ? '@everyone' : d.ping === 'role' && s.roleId ? `<@&${s.roleId}>` : '';
+  const allowed: MessagePayload['allowed_mentions'] = d.ping === 'here' || d.ping === 'everyone' ? { parse: ['everyone'] } : d.ping === 'role' && s.roleId ? { parse: [], roles: [s.roleId] } : { parse: [] };
+
+  const payload: MessagePayload = { allowed_mentions: allowed };
+  if (s.botName.trim()) payload.username = s.botName.trim().slice(0, LIMITS.username);
+  if (/^https?:\/\//.test(s.avatarUrl.trim())) payload.avatar_url = s.avatarUrl.trim();
+
+  if (d.style === 'plain') {
+    const lines = [mention, `**${p.title}**`, p.description, ...fields.map((f) => `**${f.name}:** ${f.value.replace(/\n/g, ' · ')}`)].filter(Boolean);
+    payload.content = lines.join('\n');
+  } else {
+    const main: Embed = {
+      title: p.title.slice(0, LIMITS.title),
+      color: t.color,
+      timestamp: now.toISOString(),
+      footer: { text: s.gameName || 'Riftborn' },
+    };
+    if (p.description) main.description = p.description;
+    if (fields.length) main.fields = fields;
+    if (link) main.url = link;
+    const embeds: Embed[] = [main];
+    if (files[0]) main.image = { url: `attachment://${files[0].name}` };
+    // Gallery: Discord shows up to 4 pictures together when the cards share the same link.
+    if (link) for (const f of files.slice(1, 4)) embeds.push({ url: link, image: { url: `attachment://${f.name}` } });
+    payload.embeds = embeds;
+    if (mention) payload.content = mention;
+  }
+  const ch = s.channels.find((c) => c.id === d.channelId);
+  if (ch?.forum) payload.thread_name = plainTitle(d);
+  return { payload, files };
+}
+
+function extension(p: Photo): string {
+  const m = p.blob.type.match(/image\/(png|gif|webp|jpe?g)/);
+  if (m) return m[1] === 'jpeg' ? '.jpg' : `.${m[1]}`;
+  const n = p.name.match(/\.(png|gif|webp|jpe?g)$/i);
+  return n ? n[0].toLowerCase() : '.jpg';
+}
+
+// ── Setup code: move your channels to another device ──
+
+const PREFIX = 'RIFTBORN-';
+
+export function exportCode(s: Settings): string {
+  const json = JSON.stringify({ v: 1, s });
+  const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return PREFIX + b64;
+}
+
+export function importCode(code: string): Settings | null {
+  try {
+    const raw = code.trim().replace(/^RIFTBORN-/i, '').replace(/-/g, '+').replace(/_/g, '/');
+    const json = decodeURIComponent(escape(atob(raw + '='.repeat((4 - (raw.length % 4)) % 4))));
+    const o = JSON.parse(json);
+    if (o?.v !== 1 || !Array.isArray(o.s?.channels)) return null;
+    return { ...DEFAULT_SETTINGS, ...o.s };
+  } catch {
+    return null;
+  }
+}

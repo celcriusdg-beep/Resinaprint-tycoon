@@ -1,0 +1,184 @@
+// Browser check of the whole app against a fake Discord (no real webhooks are called).
+//   npx vite preview --port 4174
+//   PLAYWRIGHT_PATH=$(npm root -g)/playwright node tools/smoke.mjs http://localhost:4174/ <outDir>
+import { createRequire } from 'module';
+import { readFileSync } from 'fs';
+const require = createRequire(process.env.PLAYWRIGHT_PATH + '/');
+const { chromium, devices } = require(process.env.PLAYWRIGHT_PATH);
+
+const base = process.argv[2] ?? 'http://localhost:4174/';
+const out = process.argv[3] ?? '.';
+const HOOK = 'https://discord.com/api/webhooks/123456789012345678/AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-abcdefghijklmnop';
+const FORUM = 'https://discord.com/api/webhooks/223456789012345678/ZyXwVuTsRqPoNmLkJiHgFeDcBa_9876543210-zyxwvutsrqponmlk';
+
+let fails = 0;
+const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name} ${extra}`); if (!ok) fails++; };
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('Failed to load resource')) errors.push(m.text()); });
+page.on('dialog', (d) => d.accept());
+
+// Fake Discord
+const posts = [];
+const deletes = [];
+await ctx.route('https://discord.com/api/webhooks/**', async (route) => {
+  const r = route.request();
+  const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+  if (r.method() === 'GET') return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ name: 'Riftborn Hook', channel_id: '900', guild_id: '800' }) });
+  if (r.method() === 'DELETE') { deletes.push(r.url()); return route.fulfill({ status: 204, headers: cors, body: '' }); }
+  const body = r.postDataBuffer()?.toString('latin1') ?? '';
+  const pj = body.match(/name="payload_json"\r\n(?:Content-Type: [^\r]+\r\n)?\r\n([\s\S]*?)\r\n--/);
+  posts.push({ url: r.url(), payload: pj ? JSON.parse(Buffer.from(pj[1], 'latin1').toString('utf8')) : null, files: [...body.matchAll(/name="files\[\d+\]"; filename="([^"]+)"/g)].map((m) => m[1]), bytes: body.length });
+  return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ id: String(1000 + posts.length), channel_id: r.url().includes('223456') ? '7001' : '900' }) });
+});
+
+const click = (text, sel = 'button') => page.evaluate(([t, s]) => { const el = [...document.querySelectorAll(s)].find((x) => x.textContent.trim().includes(t) && !x.disabled); if (!el) return false; el.click(); return true; }, [text, sel]);
+const wait = (ms = 300) => page.waitForTimeout(ms);
+const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
+
+await page.goto(base);
+await wait(800);
+check('opens on Setup when nothing is connected', await page.evaluate(() => !!document.querySelector('.add-channel')));
+await shot('01-setup-empty');
+
+// Add two channels
+async function addChannel(name, url, forum) {
+  await page.fill('.add-channel input[type=text]', name);
+  await page.fill('.add-channel input[type=url]', url);
+  if (forum) await page.check('.add-channel input[type=checkbox]');
+  await click('Add channel');
+  await wait(500);
+}
+await page.fill('.add-channel input[type=url]', 'https://example.com/nope');
+check('rejects a non-webhook link', await page.evaluate(() => !!document.querySelector('.add-channel .err')));
+await page.fill('.add-channel input[type=url]', '');
+await addChannel('updates', HOOK, false);
+await addChannel('#Patch Notes', FORUM, true);
+check('channels added and tested', await page.evaluate(() => document.querySelectorAll('.channel').length === 2 && document.querySelector('.channel').textContent.includes('Riftborn Hook')));
+check('channel name cleaned up', await page.evaluate(() => document.body.textContent.includes('#patch-notes')));
+// Game link + bot look
+await page.fill('input[placeholder^="https://www.roblox.com"]', 'https://www.roblox.com/games/1234567/Riftborn');
+await page.fill('input[placeholder="Hunters"]', 'Hunters');
+await page.fill('input[placeholder="123456789012345678"]', '998877665544332211');
+await page.selectOption('.defaults select >> nth=1', { label: '#patch-notes' });
+await shot('02-setup-filled');
+
+// Write an update with photos
+await click('Post', '.tabs button');
+await wait(300);
+check('post screen', await page.evaluate(() => !!document.querySelector('.types')));
+check('send blocked until required fields filled', await page.evaluate(() => document.querySelector('.send-bar .btn.primary').disabled && document.querySelector('.problems').textContent.includes('Title')));
+await page.fill('input[placeholder="v1.4"]', 'v1.4');
+await page.fill('input[placeholder="The Frost Rift"]', 'The Frost Rift');
+await page.fill('textarea[placeholder^="A new region"]', 'A new region opened up past the glacier. Bring **fire**.');
+await page.fill('textarea[placeholder^="New monster"]', 'New monster: Glaciarch\nIce weapons\nCo-op for 4');
+const imgs = ['../ui-hub.png', '../ui-printers.png', '../dl2.png'].map((p) => ({ name: p.split('/').pop(), mimeType: 'image/png', buffer: readFileSync(new URL(p, `file://${process.cwd()}/`)) }));
+await page.setInputFiles('input[type=file]', imgs);
+await page.waitForFunction(() => document.querySelectorAll('.photo:not(.add)').length === 3, null, { timeout: 15000 });
+check('3 photos added (shrunk to jpg)', await page.evaluate(() => document.querySelectorAll('.photo:not(.add)').length === 3));
+await page.evaluate(() => document.querySelectorAll('.photo .star')[1]?.click());
+await wait(200);
+await page.evaluate(() => [...document.querySelectorAll('.seg button')].find((b) => b.textContent.includes('@Hunters'))?.click());
+await shot('03-compose');
+await click('Preview');
+await wait(500);
+check('preview shows card, gallery and role ping', await page.evaluate(() => {
+  const d = document.querySelector('.dc');
+  return !!d && d.querySelector('.dc-title').textContent.includes('v1.4 — The Frost Rift') && d.querySelectorAll('.dc-gallery img').length === 3 && d.querySelector('.mention')?.textContent === '@Hunters';
+}));
+await shot('04-preview');
+await page.click('.modal-foot .btn.primary');
+await page.waitForFunction(() => document.querySelector('.toast'), null, { timeout: 10000 });
+await wait(300);
+const p1 = posts[0];
+check('sent to the right webhook with ?wait=true', !!p1 && p1.url === `${HOOK}?wait=true`, p1?.url);
+check('payload: embed, gallery, role ping, bot name', !!p1 && p1.payload.embeds.length === 3 && p1.payload.embeds[0].title === '🚀 v1.4 — The Frost Rift' && p1.payload.content === '<@&998877665544332211>' && p1.payload.username === 'Riftborn' && p1.payload.allowed_mentions.roles[0] === '998877665544332211');
+check('3 photos attached (small screenshots stay PNG)', !!p1 && p1.files.length === 3 && p1.files.every((f) => /^photo\d\.(png|jpg)$/.test(f)), JSON.stringify(p1?.files));
+check('success toast with Discord link', await page.evaluate(() => document.querySelector('.toast a')?.href === 'https://discord.com/channels/800/900/1001'));
+check('draft cleared after sending', await page.evaluate(() => !document.querySelector('.photo:not(.add)') && document.querySelector('input[placeholder="The Frost Rift"]').value === ''));
+await shot('05-sent-toast');
+
+// Patch notes go to the forum channel by default and start a thread
+await page.evaluate(() => [...document.querySelectorAll('.type')].find((b) => b.textContent.includes('Patch'))?.click());
+await wait(200);
+check('patch notes default to #patch-notes', await page.evaluate(() => document.querySelector('.card select').selectedOptions[0].textContent.includes('patch-notes')));
+await page.fill('input[placeholder="v1.4.2"]', 'v1.4.2');
+await page.fill('textarea[placeholder="Great sword charge attack"]', 'Charge attack\nNew armor set');
+await page.fill('textarea[placeholder^="Falling through"]', 'Falling through the map');
+await page.click('.send-bar .btn.primary');
+await page.waitForFunction((n) => window.__n !== n, posts.length, { timeout: 1000 }).catch(() => {});
+await wait(800);
+const p2 = posts[1];
+check('forum post starts a thread', !!p2 && p2.payload.thread_name === '🛠️ Patch notes v1.4.2' && p2.url.startsWith(FORUM), JSON.stringify(p2?.payload?.thread_name));
+check('patch notes sections', !!p2 && p2.payload.embeds[0].description.includes('**✨ New**\n• Charge attack\n• New armor set'));
+
+// History + delete
+await click('Sent', '.tabs button');
+await wait(300);
+check('history lists both posts', await page.evaluate(() => document.querySelectorAll('.sent').length === 2));
+await shot('06-history');
+await page.evaluate(() => [...document.querySelectorAll('.sent')][1].querySelector('.btn.danger').click());
+await wait(600);
+check('delete calls Discord', deletes.length === 1 && deletes[0] === `${HOOK}/messages/1001`, deletes[0]);
+check('marked deleted', await page.evaluate(() => document.querySelectorAll('.sent.deleted').length === 1));
+// Post again
+await page.evaluate(() => [...document.querySelectorAll('.sent')][1].querySelectorAll('.btn')[0].click());
+await wait(300);
+check('post again loads the text', await page.evaluate(() => document.querySelector('input[placeholder="The Frost Rift"]')?.value === 'The Frost Rift'));
+
+// A big phone photo gets shrunk to fit Discord's limit
+if (process.env.BIG_PHOTO) {
+  await page.setInputFiles('input[type=file]', [{ name: 'IMG_0001.png', mimeType: 'image/png', buffer: readFileSync(process.env.BIG_PHOTO) }]);
+  await page.waitForFunction(() => document.querySelectorAll('.photo:not(.add)').length === 1, null, { timeout: 20000 });
+  const mb = await page.evaluate(() => parseFloat([...document.querySelectorAll('.card-head')].find((h) => h.textContent.includes('Photos')).textContent.match(/([\d.]+) MB/)?.[1] ?? '99'));
+  check('30 MB photo shrunk to about 1 MB or less', mb <= 1.1, `${mb} MB`);
+  await page.evaluate(() => document.querySelector('.photo .rm').click());
+  await wait(200);
+}
+
+// Photos survive a reload
+await page.setInputFiles('input[type=file]', [imgs[0]]);
+await page.waitForFunction(() => document.querySelectorAll('.photo:not(.add)').length === 1, null, { timeout: 15000 });
+await wait(500);
+await page.reload();
+await wait(1200);
+check('draft and photo survive closing the app', await page.evaluate(() => document.querySelectorAll('.photo:not(.add)').length === 1 && document.querySelector('input[placeholder="The Frost Rift"]')?.value === 'The Frost Rift'));
+
+// Setup code moves everything to another device
+await click('Setup', '.tabs button');
+await wait(300);
+await click('Copy my setup code');
+await wait(300);
+const code = await page.evaluate(async () => document.querySelector('textarea.code')?.value ?? await navigator.clipboard.readText().catch(() => ''));
+check('setup code made', code.startsWith('RIFTBORN-'), code.slice(0, 20));
+check('no sideways scroll', await page.evaluate(() => document.querySelector('.content').scrollWidth <= document.querySelector('.content').clientWidth));
+const ctx2 = await browser.newContext({ ...devices['iPhone 13'] });
+const p2page = await ctx2.newPage();
+p2page.on('dialog', (d) => d.accept());
+await p2page.goto(base);
+await p2page.waitForTimeout(800);
+await p2page.fill('textarea[placeholder="RIFTBORN-…"]', code);
+await p2page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Load setup')).click());
+await p2page.waitForTimeout(400);
+check('setup code loads on another device', await p2page.evaluate(() => document.querySelectorAll('.channel').length === 2 && document.querySelector('input[placeholder^="https://www.roblox.com"]').value.includes('1234567')));
+
+// Monster card look
+await click('Post', '.tabs button');
+await page.evaluate(() => [...document.querySelectorAll('.type')].find((b) => b.textContent.includes('monster'))?.click());
+await wait(200);
+await page.fill('input[placeholder="Glaciarch"]', 'Glaciarch');
+await page.fill('input[placeholder="The Frozen Tyrant"]', 'The Frozen Tyrant');
+await page.fill('input[placeholder="Frost Rift"]', 'Frost Rift');
+await page.fill('input[placeholder^="🔥"]', '🔥 Fire, ⚡ Thunder');
+await click('Preview');
+await wait(400);
+await shot('07-monster-preview');
+await page.evaluate(() => document.querySelector('.modal .x').click());
+
+check('no console errors', errors.length === 0, errors.join(' | '));
+console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+await browser.close();
+process.exit(fails ? 1 : 0);

@@ -1,61 +1,46 @@
-# Handoff: Rift Trader (was Rift Shop)
+# Handoff: Riftborn Updates (Discord poster)
 
-A private, phone-first trading-card **trading** game (since 28 Nov 2026; before that a card-shop tycoon) (the user plays it alone on an iPhone 17 Pro, as a PWA).
-Since 29 Nov 2026 it covers **three games in one shared world**: Riftbound, One Piece and Magic: The Gathering (same money and reputation; shop, binder, stash, traders, fairs mix games, with game tabs).
-It replaced ATOMCORE (the nuclear tycoon), which was removed on 27 Nov 2026 and is still in git history
-(last commit containing it: the parent of the commit "Replace ATOMCORE with Rift Shop").
+A private, phone-first PWA for posting **game updates about Riftborn** (the user's Roblox game, Monster Hunter
+World–style) to their Discord server. Since 16 Dec 2026 it replaces the Rift Trader card game at the same address
+(user asked: "change this whole app … connect it to my discord bot … sends the msg and photo … to the right channel").
+The user plays/uses it on an iPhone 17 Pro.
 
-- Repo: `celcriusdg-beep/Resinaprint-tycoon`, working branch **`claude/atomcore-nuclear-tycoon-py4rcf`** (push only there). GitHub Pages serves the branch.
-- Built game: `riftshop/` (served at `/riftshop/`). `npm run build` in `riftshop-src/` writes it. Always rebuild before committing.
-- `atomcore/` is only a redirect (index.html + a self-unregistering sw.js that clears ATOMCORE's caches) so the old home-screen icon opens Rift Shop.
-- Other games in the repo (Resinaprint at the root, `age-of-resin/`, `realm-heroes/`) are untouched.
+- Repo: `celcriusdg-beep/Resinaprint-tycoon`, branch **`claude/atomcore-nuclear-tycoon-py4rcf`** (push only there). GitHub Pages serves the branch.
+- Built app: `riftshop/` (served at `/riftshop/`, the address the existing home-screen icon uses). `npm run build` in `riftborn-src/` writes it. Always rebuild before committing.
+- History: ATOMCORE (nuclear tycoon) → Rift Shop / Rift Trader (Riftbound card game, last commit "Economy revamp: harder late game and market cycles", source was `riftshop-src/`) → this app. All in git history.
+- `atomcore/` is only a redirect to `../riftshop/`. Other games in the repo (Resinaprint at the root, `age-of-resin/`, `realm-heroes/`) are untouched.
 
-## Stack
-Vite 5 + React 18 + TypeScript + Zustand, vite-plugin-pwa (Workbox; Riot CDN images cached CacheFirst as `card-art`). No 3D.
-Tests: `npx vitest run` (pull rates, grading, marketplace/orders, selling and offers, trade acceptance, meetups, raffles, vaults, battles). Browser check: `npx vite preview --port 4174`, then
-`PLAYWRIGHT_PATH=$(npm root -g)/playwright node tools/smoke.mjs http://localhost:4174/ <outDir>` (iPhone 13 profile).
-The cloud sandbox cannot reach Riot's CDN, so screenshots show the drawn card faces; on the phone the official art loads.
+## How it reaches Discord
+User's choice: **channel webhooks** (not a bot token — a token in a public PWA could be stolen). Each channel's webhook link
+(Channel settings → Integrations → Webhooks → Copy URL) is pasted in Setup and stored in localStorage only. Posts can use
+the bot's name and avatar (`username` / `avatar_url` overrides). A "setup code" (`RIFTBORN-` + base64url JSON of the
+settings) moves everything to another device — it contains the webhook links, so it's private.
+If the user later wants posts to go *through* their own bot (e.g. the bot reacts or logs), the bot needs an HTTP endpoint;
+ask for its code/hosting first.
 
-## Data (`src/data/cards.json`, built by `tools/build-data.py`)
-- Cards: Riot's official card gallery via `github.com/Dystorted888/riftbound-card-data` (snapshot 26 Oct 2026): 1,369 printings
-  in the five booster sets OGN Origins, SFD Spiritforged, UNL Unleashed, RAD Radiance, VEN Vendetta (Proving Grounds starter set excluded).
-  `kind`: std / alt (alternate art) / over (overnumbered) / sig (signed overnumbered). `img` = Riot CDN URL (never copied into the repo).
-- Prices: TCGplayer market USD via `github.com/rleutz/riftbound-prices` (27 Nov 2026), keyed by printed code (`OGN-299*` → `OGN-299-SIG`). 5 missing → set/rarity median (`est`).
-- Sealed: Origins and Unleashed pack/box/case from `github.com/ehreese/riftdex-data` (TCGplayer product ids 635366/635368/635369, 678149/678150/678152);
-  all five sets' pack/box/case market prices come from riftdex-data by TCGplayer product id (see `TCG` in the build script). Release order: OGN, SFD, UNL, VEN, RAD.
-- Refresh: clone the four repos into `../.data/` and run `npm run data` in `riftshop-src/`.
+## Code (`riftborn-src/src`)
+- `discord.ts`: `parseWebhook` (any discord/discordapp/ptb/canary domain, any API version), `LIMITS`, `checkMessage`
+  (Discord's limits: 2000 content, 256 title, 4096 description, 6000 total embed text, 10 files, ~10 MB upload),
+  `formData` (multipart `payload_json` + `files[n]`), `send` (`?wait=true`, optional `thread_id`, one retry on 429,
+  plain-language errors), `webhookInfo` (GET: name, guild, channel), `deleteMessage`, `messageLink`, `timeTag` (`<t:unix:F/R>`).
+- `posts.ts`: post types (Update, Patch notes, Sneak peek, Announcement, Event, New monster, Maintenance) with fields;
+  `buildPost` → embed card (colour per type, title, description, fields, main photo, footer, timestamp, optional
+  "▶️ Play on Roblox" link) or plain text; photos as attachments, the first in the card, up to 3 more as a gallery
+  (only when the game link is set: Discord groups embeds that share a `url`); pings none/@here/@everyone/role with
+  matching `allowed_mentions`; forum channels get `thread_name`. Settings, drafts, setup code.
+- `images.ts`: shrink photos on the phone (≤ 2048 px JPEG, quality down to ~0.6, then 1600 px) to ~900 KB; GIFs and
+  small images untouched. `store.ts`: zustand; settings/draft/history in localStorage, draft photos in IndexedDB.
+- UI: `Compose.tsx` (Post tab), `Preview.tsx` (Discord-look preview, small markdown renderer), `Sent.tsx` (history,
+  open in Discord, delete, post again), `Setup.tsx` (channels + test, default channel per type, game/bot look, role ping,
+  setup code), `App.tsx`, `ui.tsx`, `styles.css`. Icons: `tools/make-icons.py`.
 
-## One Piece + Magic data (`src/data/op.json`, `src/data/mtg.json`, built by `tools/build-tcg.py`)
-- Source: TCGCSV (daily dumps of TCGplayer catalog + market prices; categories 68 = One Piece, 1 = Magic). Needs network access to tcgcsv.com (allowed in this environment). Run `python3 tools/build-tcg.py` in `riftshop-src/`.
-- One Piece: every OPxx / EBxx booster set released so far that has a booster-box price (19 sets, ~2,900 printings). Box = 24 packs, case = 12 boxes, 12-card packs, no foil copies. kind from TCGplayer name tags: Alternate Art/Parallel → alt; Manga/SP/Gold/Treasure/Serial → over.
-- Magic: the Play Booster era (MKM … TRK, 19 sets) plus each set's **Collector Booster** as a pseudo-set `XXX-C` (`base: 'XXX'`, `collector: true`, 12 packs/box). kind: borderless/showcase/extended → alt; special foils (Surge, Neon, Galaxy, Serialized…) → over; Signed → sig. Japanese, tokens, art cards and promos skipped. `sane()` fixes outlier case/pack listings.
-- Compact rows `[id, name, number, set, rarity, kind, price, foil, tcgProductId, type]` are expanded in `cards.ts` (`GAMES`, `gameOf`, `binderSets`, `sealedSets`, `rarityName`, `kindLabel`, `kindBadge`, `productLabel`, `hasFoil`). Card pictures: Magic = Scryfall scans (`src/data/scryfall.json`, built by `tools/build-images.py`, matched by TCGplayer id); One Piece = TCGplayer's full-size photo (every public One Piece image, including Bandai's own site and Limitless, carries Bandai's "SAMPLE" stamp; TCGplayer's always show the right alt art). TCGplayer's 200px photo is only a placeholder.
-- Pull rates (`packs.ts`): Riftbound keeps its published structure. One Piece / Play / Collector boosters are approximate slot recipes; since exact print runs of chase cards aren't public, each set gets one factor k (`tune`): a card worth more than a quarter box shows up (quarter box / price)^k as often, with k solved so a box pays back about `BOX_RETURN` (1×) its market price on average. Older OP sets stay below 1× (sealed collector premium). `tests/tcg.test.ts` checks sizes, sets and EV.
-- Card prices now drift deterministically (`economy.cardDrift`: hash of save seed `g.marketSeed`, card, day; mean-reverting) so 12k cards don't bloat saves; `g.market.card` is no longer used. `cardsWorth` = per-day value-sorted index for quick random picks (traders, fair visitors).
-
-## Game rules (src/game) — v10 "Rift Trader": a private person buying, selling and trading
-The user asked (28 Nov 2026) to delete the store, levels and milestones: you're not a shop, just someone getting serious about Riftbound. Shop-game saves (version < 10) start fresh; the old save is put in Backups ("Card shop save (old version)") by `store.ts`. Money stays in $ (user's choice).
-- `sim.ts`: state, inventory helpers (`takeItem`/`giveItem`, `takeSingle`/`giveSingle`, `ownedSingles`), opening, grading (PSA/BGS, no gates; turnaround in game hours: 30 min express to 5 h, user asked for fast grading), time (`advance` ticks selling, orders, grading, feedback, trades, raffles; `endOfDay` = history, market drift, followers, trade board refresh every 2 days, incoming trade offers, events), `netWorth`. Start: $800, 6 Vendetta packs, 25 followers.
-- `market.ts` — the **RiftMarket website**: fixed fictional `SELLERS` (stores, resellers, private sellers, B2B wholesalers) with rating, shipping, delivery days, loss risk and refund odds. What each seller lists and at what price is a deterministic hash of (day, seller, product) (`roll`), minus what you bought today (`g.bought`). Stores sell around MSRP and sell out when a set trades >15% over MSRP; resellers 0.92–1.22× market; private 0.72–1.0× (risky); B2B = `wholesale` (max 62% MSRP, 70% market) with minimum orders, Pro seller only. Slab sellers list PSA 9/10, BGS 9.5/10 and rare Black Labels. Cart → `checkout` = one order and one shipping fee per seller; orders arrive after the seller's `hours` (1–3 h fastest store, up to ~20 h for the slowest private seller; user asked for fast delivery), +6–12 h on postal-delay days; lost packages open a case decided within a day that refunds with the seller's `refund` chance.
-- `selling.ts` — your online listings (limit by tier). People look at a listing per hour (`buyerRate`: price vs market, popularity, tier, followers, events); each one has a hidden max (`BUYER_MAX` 0.95–1.5× value; base 0.25 lookers/hour — at market a card sells in a few hours, +20% ~1 day, +30% ~2 days, +50% mostly offers; the user wanted only ~+40% and up to be slow): buys at your price or sends an offer (you accept, decline or counter; they accept within budget, meet halfway once, or walk). No selling fee (user asked to remove fees/taxes, 29 Nov 2026); you pay shipping (`shipCost`). Feedback arrives 1.5–3.5 days after a sale (~70% leave it, 2.5% negative). Store buylist: instant 50%.
-- `reputation.ts` — tiers New / Trusted (25+) / Pro (100+, 97%) / Top (400+, 98%): more listings, more buyers, slightly better trade odds, pre-order limits, B2B access from Pro. Followers grow daily, from sales, trades, giveaways, battles; they boost visibility and raffle ticket sales.
-- `trading.ts` — trade board (7 traders: casual / fair / collector / shark, each with their own `wantMult` and `threshold`), `checkTrade`: they value cards on their want list (or `wantsTag` champion) at `wantMult`× market, other cards a bit less (casual 1.0, fair 0.97, collector 0.9, shark 0.85), their own a bit more; chance ramps from threshold−0.14 to +0.14 (thresholds casual 0.82, fair 0.87, collector 0.9, shark 1.02 — the user found exact-value-only trades too harsh). Declines cost patience; near misses come back with a cash counter. Incoming trade offers (0–2/day) range from shark rip-offs to generous collectors.
-- `meetups.ts` — trade nights (Thu, Sat, free) and a card fair every other Sunday ($40 table): a queue of visitors who buy from you, sell to you or want to swap; haggle with counters (hidden limits, one meet-in-the-middle, then they walk). Cash, no fees.
-- `events.ts` — market news (viral pulls, spoilers, reprints, tournament results → champion spike, postal delays, fee-free day, scam wave, buyer boom, slump, pop-up fair) and restock launches every 12 days with pre-orders at Riftside Games (just under MSRP, limit by tier) and launch-day hype.
-- `vaults.ts` — Rift Vaults: 8 hit boxes (Bulk $10, Starter $50, Alt Art $100, Sealed $150, Collector $250, Slab $500, Grail $1,000, Signature $2,500) with a public prize list per day (`vaultTable`, seeded by day+vault, cached per day): 5 bands (chase ≥6×, high 2–6×, mid 0.9–2×, low 0.4–0.9×, floor 0.1–0.4× of the price); chase = the two most valuable items in the vault's theme + random ≥6× items; odds solved (bisection) so payback = `VAULT_RTP` 0.88 at today's prices. Prizes are real items at real market value (the user wanted a $1,000 vault Black Label Ahri Signature to be worth its ~$45k).
-- `extras.ts` — pack battles (streamed: followers), raffles/giveaways for followers (ticket buyers ∝ followers).
-- UI tabs: Home (net worth, reputation, news, to-do, giveaways, battles, activity), Shop (website: sealed, singles & slabs search, vaults, orders, cart), Stash (sealed: open / sell), Binder (cards + slabs & grading, card sheet: sell online, grade, store buylist), Sell (meetups, buyer offers, listings), Trade (inbox, board, trade builder with value bar).
-- `Pct` chips are coloured by what's good for you: `mode="buy"` (under market green), `"sell"` (market…+30% green, +30–45% yellow, more red, under market yellow), `"more"` (money to you: above market green).
-- Price nudges (`PriceSteps` in `ui/common.tsx`): −20/−5/−1/+1/+5/+20% change the *current* price (they stack); "Market" resets. Used when listing, editing a listing, countering buyer offers and haggling at meetups.
-- Save safety, backups and debug hooks as before (`store.ts`, `?debug` → `window.__store`, `window.__advance(hours)`).
-
-## Economy revamp (4 Dec 2026) — the user said the game got "SUPER easy" past $10–20k
-Audit found: B2B sold unlimited boxes at 70% of market (+43% instant resale), opening paid 1.2–2.5×, and selling never moved prices. User picked "economy fixes" + "market cycles", keep the save (migrate shows a "The market got real" notice once).
-- **Opening loses a little:** `packs.ts` `BOX_RETURN` = 0.88. Values use `realizable()` (cards under $3 count at buylist 50%: shipping eats them online). OP/MTG pull rates are tuned to it; where the cards are still worth more (Riftbound, bulk-heavy Play Boosters), `sealedFloor(set)` raises that set's sealed price instead (≤ ~1.65×; OGN highest). `packMean` = analytic EV for every game.
-- **Wholesale** (`market.ts`): only sets `inPrint` (`cycles.ts`: released ≥ 2025-06-01 and not out of print, or reprinted), price max(60% MSRP, 82% market), weekly allocation per tier (`allocation`: Pro 24, Top 60 boxes; `g.wholesaleWeek`). Out-of-print sets: stores restock 4× less. Pre-orders: max(97% MSRP, 85% of the box's market).
-- **Market depth** (`economy.addFlow` / `flowMult`, `g.flow`): each copy you sell −6% (sealed −3%/box), buying +3%/+1.5%, clamp 0.55–1.5×, fades 30%/day (`cycles.marketDay`). Online sales, fair sales, buylist (half) and marketplace purchases (not B2B) count. ListSheet warns.
-- **Market cycles** (`cycles.ts`, `g.cycle`): per game Markov phases crash 0.7 / cool 0.88 / normal / hot 1.12 / boom 1.3 (booms often end in crashes), 4–12 days, price eases 30%/day toward the target; news notices; Home "Market mood". ~5%/day a game's oldest in-print set goes out of print (`g.oop`, sealed drifts +0.3%/day); the reprint event brings a set back in print, sealed −20% and its singles −15% (`g.cardHype`, fades 8%/day).
-- Tests: `tests/economy.test.ts` (wholesale rules, allocation, depth, cycles, print runs), `tests/tcg.test.ts` (opening ≤ 0.88× market for every set).
+## Tests
+`npx vitest run` (`tests/discord.test.ts`: webhook parsing, every post type, pings, gallery, forum, plain, limits, setup
+code, multipart, 429 retry, errors, delete). Browser: `npx vite preview --port 4174`, then
+`PLAYWRIGHT_PATH=$(npm root -g)/playwright node tools/smoke.mjs http://localhost:4174/ <outDir>` — runs the whole app
+against a fake Discord (Playwright route), optional `BIG_PHOTO=<path>` to check shrinking. The sandbox can't reach
+discord.com, so nothing was posted to a real server.
 
 ## Ideas not done yet
-More sets as Riot releases them (rerun the data script), tournaments/events in the shop, trade-in nights, a price-history graph (riftdex-data has daily history), achievements.
+Scheduling posts (needs a server or the bot), editing a sent post (webhook PATCH), multiple games/profiles, templates
+saved by the user, posting to several channels at once.
