@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { DEFAULT_SETTINGS, newDraft, type Draft, type PostType, type Settings } from './posts';
+import { DEFAULT_SETTINGS, fixDraft, type Draft, type PostType, type Settings } from './posts';
 
 // Everything lives on this device only: settings (with the webhook links) and history in localStorage,
 // the draft's photos in IndexedDB so they survive the app being closed.
@@ -60,7 +60,7 @@ interface State {
 }
 
 const settings0 = { ...DEFAULT_SETTINGS, ...read<Partial<Settings>>(K.settings, {}) };
-const draft0 = read<Draft | null>(K.draft, null) ?? newDraft('update', settings0);
+const draft0 = fixDraft(read<Partial<Draft>>(K.draft, {}), settings0);
 
 export const useStore = create<State>((set, get) => ({
   tab: settings0.channels.length ? 'post' : 'setup',

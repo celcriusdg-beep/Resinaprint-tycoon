@@ -28,6 +28,13 @@ ask for its code/hosting first.
   "▶️ Play on Roblox" link) or plain text; photos as attachments, the first in the card, up to 3 more as a gallery
   (only when the game link is set: Discord groups embeds that share a `url`); pings none/@here/@everyone/role with
   matching `allowed_mentions`; forum channels get `thread_name`. Settings, drafts, setup code.
+- Posting options (added 16 Dec 2026, user asked for "special letters"): `fancy.ts` = Unicode look-alike fonts (bold, italic,
+  script, gothic, outline, typewriter, small caps, wide, bubbles, boxes… `toFont`/`toPlain`) and toolbar helpers (`wrap`,
+  `prefixLines`, `insert`). `Editor.tsx` `RichInput`: formatting bar on multi-line boxes (bold, italic, underline, strike,
+  spoiler, H1–H3, -# subtext, quote, list, code, link, timestamp) and 𝒜a special letters on every box (they also work in
+  titles, where Discord ignores markdown). Draft options: card colour, footer, silent (`flags` 4096), spoiler photos
+  (`SPOILER_` file names), corner picture (`thumbnail`). New **Poll** type (`payload.poll`: 2–10 answers ≤ 55 chars,
+  1 h–2 weeks, multi-select; no card or photos). `fixDraft` fills new options into old saved drafts. Tests: `tests/options.test.ts`.
 - `images.ts`: shrink photos on the phone (≤ 2048 px JPEG, quality down to ~0.6, then 1600 px) to ~900 KB; GIFs and
   small images untouched. `store.ts`: zustand; settings/draft/history in localStorage, draft photos in IndexedDB.
 - UI: `Compose.tsx` (Post tab), `Preview.tsx` (Discord-look preview, small markdown renderer), `Sent.tsx` (history,

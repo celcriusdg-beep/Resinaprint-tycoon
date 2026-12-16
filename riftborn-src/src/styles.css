@@ -159,3 +159,56 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
   .types { grid-template-columns: repeat(3, 1fr); }
   .defaults { grid-template-columns: 1fr; }
 }
+
+/* Formatting toolbar */
+.rich { display: flex; flex-direction: column; gap: 6px; }
+.toolbar { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
+.toolbar::-webkit-scrollbar { display: none; }
+.tb { flex: none; min-width: 34px; height: 32px; padding: 0 8px; border: 1px solid var(--line); background: var(--panel2); border-radius: 8px; font-size: 14px; color: var(--text); }
+.tb:active { background: var(--accent); }
+.tb.fancy { background: linear-gradient(135deg, #3b2f7a, #1d4f63); border-color: transparent; }
+.tb .aa { font-weight: 700; }
+.fonts { display: flex; flex-direction: column; gap: 8px; }
+.font { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.font b { font-size: 18px; font-weight: 500; word-break: break-word; }
+.font.on { border-color: var(--accent); }
+
+/* More options */
+details.more > summary { list-style: none; cursor: pointer; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary h2 { font-size: 16px; margin: 0; display: flex; justify-content: space-between; }
+details.more > summary h2::after { content: '▾'; color: var(--muted); }
+details.more[open] > summary h2::after { content: '▴'; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 15px; padding: 0; position: relative; }
+.swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.swatch.custom { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); overflow: hidden; }
+.swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
+.photo .cornerbtn { position: absolute; right: 6px; bottom: 6px; width: 28px; height: 28px; border-radius: 8px; border: 0; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 15px; }
+.photo.corner { border: 2px dashed var(--accent2); }
+.photo .badge.corner { background: var(--accent2); color: #062a33; }
+.photo.spoiler img { filter: blur(6px); }
+
+/* Preview extras */
+.dc .h1 { display: block; font-size: 22px; font-weight: 800; margin: 6px 0 2px; color: #f2f3f5; }
+.dc .h2 { display: block; font-size: 19px; font-weight: 800; margin: 6px 0 2px; color: #f2f3f5; }
+.dc .h3 { display: block; font-size: 16px; font-weight: 800; margin: 4px 0 2px; color: #f2f3f5; }
+.dc .sub { display: block; font-size: 12px; color: #949ba4; }
+.dc .quote { display: block; border-left: 4px solid #4e5058; padding-left: 10px; }
+.dc .li { display: block; padding-left: 4px; }
+.dc pre { background: #1e1f22; border: 1px solid #1a1b1e; border-radius: 4px; padding: 8px; margin: 4px 0; white-space: pre-wrap; font-size: 13px; }
+.dc .spoil { background: #1e1f22; color: transparent; border-radius: 3px; cursor: pointer; }
+.dc .spoil.open { background: rgba(255, 255, 255, 0.1); color: inherit; }
+.dc .emoji { color: #b5bac1; }
+.dc-embed.has-thumb { position: relative; padding-right: 96px; }
+.dc-thumb { position: absolute; top: 10px; right: 12px; width: 76px; height: 76px; object-fit: cover; border-radius: 4px; }
+.dc.spoilers .dc-image, .dc.spoilers .dc-gallery img, .dc.spoilers .dc-attach img, .dc.spoilers .dc-thumb { filter: blur(14px); }
+.dc-poll { background: #2b2d31; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.dc-answer { display: flex; justify-content: space-between; align-items: center; background: #383a40; border-radius: 8px; padding: 10px 12px; }
+.dc-answer i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #80848e; }
+
+.rich.one { flex-direction: row; align-items: stretch; }
+.rich.one input { flex: 1; min-width: 0; }
+.rich.one .tb { height: auto; min-width: 44px; border-radius: 10px; }
+details.card.more { display: block; }
+.more-body { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }

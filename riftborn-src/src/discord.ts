@@ -20,6 +20,9 @@ export const LIMITS = {
   files: 10,
   username: 80,
   threadName: 100,
+  pollQuestion: 300,
+  pollAnswer: 55,
+  pollAnswers: 10,
   /** Total upload size we allow (Discord's limit without a server boost is 10 MB). */
   uploadBytes: 9.5 * 1024 * 1024,
 };
@@ -59,7 +62,20 @@ export interface MessagePayload {
   allowed_mentions: { parse: ('everyone' | 'roles' | 'users')[]; roles?: string[] };
   /** Forum channels: every post becomes a new thread with this name. */
   thread_name?: string;
+  /** 4096 = silent (no push notification). */
+  flags?: number;
+  poll?: Poll;
 }
+
+export interface Poll {
+  question: { text: string };
+  answers: { poll_media: { text: string } }[];
+  /** Hours, 1–768. */
+  duration: number;
+  allow_multiselect: boolean;
+}
+
+export const SILENT = 4096;
 
 export interface OutFile { name: string; blob: Blob }
 
@@ -77,7 +93,14 @@ export function embedChars(embeds: Embed[]): number {
 export function checkMessage(p: MessagePayload, files: OutFile[]): string[] {
   const out: string[] = [];
   const embeds = p.embeds ?? [];
-  if (!p.content?.trim() && !embeds.length && !files.length) out.push('The message is empty.');
+  if (!p.content?.trim() && !embeds.length && !files.length && !p.poll) out.push('The message is empty.');
+  if (p.poll) {
+    const q = p.poll.question.text.trim();
+    if (q.length > LIMITS.pollQuestion) out.push(`The poll question is too long (${q.length}/${LIMITS.pollQuestion}).`);
+    if (p.poll.answers.length < 2) out.push('A poll needs at least 2 answers (one per line).');
+    if (p.poll.answers.length > LIMITS.pollAnswers) out.push(`A poll can have ${LIMITS.pollAnswers} answers at most.`);
+    for (const x of p.poll.answers) if (x.poll_media.text.length > LIMITS.pollAnswer) out.push(`Answer “${x.poll_media.text.slice(0, 20)}…” is too long (${x.poll_media.text.length}/${LIMITS.pollAnswer}).`);
+  }
   if ((p.content ?? '').length > LIMITS.content) out.push(`The text is ${(p.content ?? '').length} characters; Discord allows ${LIMITS.content}.`);
   if (embeds.length > LIMITS.embeds) out.push(`Too many embeds (${embeds.length}/${LIMITS.embeds}).`);
   for (const e of embeds) {

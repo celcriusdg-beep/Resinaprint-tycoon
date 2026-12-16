@@ -1,0 +1,139 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { timeTag } from './discord';
+import { FONTS, fontSelection, insert, prefixLines, toFont, toPlain, wrap, type Edit } from './fancy';
+import { md } from './Preview';
+import { Button, Modal } from './ui';
+
+type El = HTMLInputElement | HTMLTextAreaElement;
+
+/**
+ * A text box with a formatting bar. Multi-line boxes get Discord formatting (bold, headers, spoilers…);
+ * every box gets "Aa" special letters, which also work in titles.
+ */
+export function RichInput({ value, onChange, multiline, rows, placeholder, plain }: { value: string; onChange: (v: string) => void; multiline?: boolean; rows?: number; placeholder?: string; plain?: boolean }) {
+  const ref = useRef<El>(null);
+  const [fonts, setFonts] = useState(false);
+  const [stamp, setStamp] = useState(false);
+  const [link, setLink] = useState(false);
+
+  const sel = () => {
+    const el = ref.current;
+    return el ? { start: el.selectionStart ?? value.length, end: el.selectionEnd ?? value.length } : { start: value.length, end: value.length };
+  };
+  const apply = (e: Edit) => {
+    onChange(e.value);
+    requestAnimationFrame(() => {
+      const el = ref.current;
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      el.setSelectionRange(e.start, e.end);
+    });
+  };
+  const w = (before: string, after = before, ph = 'text') => { const { start, end } = sel(); apply(wrap(value, start, end, before, after, ph)); };
+  const pre = (p: string) => { const { start, end } = sel(); apply(prefixLines(value, start, end, p)); };
+  const selected = () => { const { start, end } = sel(); return value.slice(start, end); };
+
+  // Keep the keyboard and selection when tapping a toolbar button.
+  const keep = (e: React.PointerEvent | React.MouseEvent) => e.preventDefault();
+  const B = ({ label, title, onClick, cls }: { label: ReactNode; title: string; onClick: () => void; cls?: string }) => (
+    <button type="button" className={`tb${cls ? ' ' + cls : ''}`} title={title} aria-label={title} onPointerDown={keep} onMouseDown={keep} onClick={onClick}>{label}</button>
+  );
+
+  const fancyBtn = <B label={<span className="aa">𝒜a</span>} title="Special letters" cls="fancy" onClick={() => setFonts(true)} />;
+  const sheets = (
+    <>
+      {fonts && <FontSheet sample={selected() || value} onPick={(id) => { const { start, end } = sel(); apply(fontSelection(value, start, end, id)); setFonts(false); }} onClose={() => setFonts(false)} />}
+      {stamp && <StampSheet onPick={(t) => { const { start, end } = sel(); apply(insert(value, start, end, t)); setStamp(false); }} onClose={() => setStamp(false)} />}
+      {link && <LinkSheet label={selected()} onPick={(t) => { const { start, end } = sel(); apply(insert(value, start, end, t)); setLink(false); }} onClose={() => setLink(false)} />}
+    </>
+  );
+  if (!multiline) {
+    return (
+      <div className="rich one">
+        <input ref={ref as React.RefObject<HTMLInputElement>} type="text" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+        {fancyBtn}
+        {sheets}
+      </div>
+    );
+  }
+  return (
+    <div className="rich">
+      <div className="toolbar">
+        {!plain && (
+          <>
+            <B label={<b>B</b>} title="Bold" onClick={() => w('**')} />
+            <B label={<i>I</i>} title="Italic" onClick={() => w('*')} />
+            <B label={<u>U</u>} title="Underline" onClick={() => w('__')} />
+            <B label={<s>S</s>} title="Strikethrough" onClick={() => w('~~')} />
+            <B label="▒" title="Spoiler (hidden until tapped)" onClick={() => w('||', '||', 'secret')} />
+            <B label="H1" title="Big header" onClick={() => pre('# ')} />
+            <B label="H2" title="Medium header" onClick={() => pre('## ')} />
+            <B label="H3" title="Small header" onClick={() => pre('### ')} />
+            <B label="-#" title="Small grey text" onClick={() => pre('-# ')} />
+            <B label="❝" title="Quote" onClick={() => pre('> ')} />
+            <B label="•" title="List" onClick={() => pre('- ')} />
+            <B label="</>" title="Code" onClick={() => (selected().includes('\n') ? w('```\n', '\n```', 'code') : w('`', '`', 'code'))} />
+            <B label="🔗" title="Link" onClick={() => setLink(true)} />
+            <B label="🕒" title="Time (shows in everyone's time zone)" onClick={() => setStamp(true)} />
+          </>
+        )}
+        {fancyBtn}
+      </div>
+      <textarea ref={ref as React.RefObject<HTMLTextAreaElement>} value={value} rows={rows ?? 4} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      {sheets}
+    </div>
+  );
+}
+
+function FontSheet({ sample, onPick, onClose }: { sample: string; onPick: (fontId: string) => void; onClose: () => void }) {
+  const text = toPlain(sample).trim().slice(0, 40) || 'Riftborn Update';
+  return (
+    <Modal title="𝒜a Special letters" onClose={onClose}>
+      <p className="muted small">Select a word first to change just that, or change the whole box. Works in titles too. Discord search and screen readers can't read these well, so keep them for flavour.</p>
+      <div className="fonts">
+        <button className="font" onClick={() => onPick('plain')}><span className="muted small">Normal letters</span><b>{text}</b></button>
+        {FONTS.map((f) => (
+          <button key={f.id} className="font" onClick={() => onPick(f.id)}>
+            <span className="muted small">{f.name}</span>
+            <b>{toFont(text, f.id)}</b>
+          </button>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+const STYLES: ['F' | 'R' | 'f' | 't' | 'D', string][] = [['F', 'Full date and time'], ['R', 'Countdown (“in 3 hours”)'], ['f', 'Date and time'], ['D', 'Date only'], ['t', 'Time only']];
+
+function StampSheet({ onPick, onClose }: { onPick: (tag: string) => void; onClose: () => void }) {
+  const [when, setWhen] = useState('');
+  const [style, setStyle] = useState<(typeof STYLES)[number][0]>('F');
+  const d = when ? new Date(when) : null;
+  const tag = d && !Number.isNaN(d.getTime()) ? timeTag(d, style) : '';
+  return (
+    <Modal title="🕒 Insert a time" onClose={onClose} footer={<Button kind="primary" wide disabled={!tag} onClick={() => onPick(tag)}>Insert</Button>}>
+      <p className="muted small">Discord shows it in each reader's own time zone, and a countdown keeps ticking.</p>
+      <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+      <div className="fonts">
+        {STYLES.map(([id, label]) => (
+          <button key={id} className={`font${style === id ? ' on' : ''}`} onClick={() => setStyle(id)}>
+            <span className="muted small">{label}</span>
+            <b dangerouslySetInnerHTML={{ __html: d ? md(timeTag(d, id)) : '—' }} />
+          </button>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+function LinkSheet({ label, onPick, onClose }: { label: string; onPick: (text: string) => void; onClose: () => void }) {
+  const [text, setText] = useState(label);
+  const [url, setUrl] = useState('https://');
+  const ok = /^https?:\/\/\S+\.\S+/.test(url);
+  return (
+    <Modal title="🔗 Add a link" onClose={onClose} footer={<Button kind="primary" wide disabled={!ok} onClick={() => onPick(text.trim() ? `[${text.trim()}](${url.trim()})` : url.trim())}>Insert</Button>}>
+      <label className="field"><span className="field-label">Text people see</span><input type="text" value={text} placeholder="Play now" onChange={(e) => setText(e.target.value)} /></label>
+      <label className="field"><span className="field-label">Link</span><input type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} /></label>
+    </Modal>
+  );
+}

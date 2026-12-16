@@ -1,14 +1,18 @@
-import { LIMITS, timeTag, type Embed, type EmbedField, type MessagePayload, type OutFile } from './discord';
+import { LIMITS, SILENT, timeTag, type Embed, type EmbedField, type MessagePayload, type OutFile } from './discord';
 
 // The kinds of game updates you can post, and how each becomes a Discord message.
 
-export type PostType = 'update' | 'patch' | 'peek' | 'announce' | 'event' | 'monster' | 'maintenance';
+export type PostType = 'update' | 'patch' | 'peek' | 'announce' | 'event' | 'monster' | 'poll' | 'maintenance';
 
 export interface FieldDef {
   key: string;
   label: string;
-  kind: 'text' | 'textarea' | 'lines' | 'datetime' | 'threat';
+  kind: 'text' | 'textarea' | 'lines' | 'datetime' | 'threat' | 'select' | 'toggle';
   placeholder?: string;
+  /** For 'select': [value, label]. */
+  options?: [string, string][];
+  /** Discord ignores formatting here (poll answers): only special letters. */
+  plain?: boolean;
   required?: boolean;
   /** Shown under the field. */
   hint?: string;
@@ -85,6 +89,16 @@ export const POST_TYPES: PostTypeDef[] = [
     ],
   },
   {
+    id: 'poll', name: 'Poll', icon: '📊', color: 0x5865f2, play: false, blurb: 'Let the community vote.',
+    fields: [
+      { key: 'question', label: 'Question', kind: 'text', placeholder: 'Which monster should we add next?', required: true },
+      { key: 'answers', label: 'Answers', kind: 'lines', placeholder: '🐍 Venom wyvern\n🦅 Storm griffin\n🐢 Lava tortoise', required: true, plain: true, hint: 'One per line, 2–10 answers, up to 55 letters each. Emojis at the start look nice.' },
+      { key: 'duration', label: 'Voting open for', kind: 'select', options: [['1', '1 hour'], ['4', '4 hours'], ['8', '8 hours'], ['24', '1 day'], ['72', '3 days'], ['168', '1 week'], ['336', '2 weeks']] },
+      { key: 'multi', label: 'People can pick more than one answer', kind: 'toggle' },
+      { key: 'body', label: 'Message above the poll (optional)', kind: 'textarea', placeholder: 'You decide what we build next!' },
+    ],
+  },
+  {
     id: 'maintenance', name: 'Maintenance', icon: '🔧', color: 0x64748b, play: false, blurb: 'Servers down for a bit.',
     fields: [
       { key: 'start', label: 'Starts', kind: 'datetime', required: true },
@@ -146,11 +160,33 @@ export interface Draft {
   ping: Ping;
   style: Style;
   play: boolean;
+  /** Card colour (null = the post type's colour). */
+  color: number | null;
+  /** Small line at the bottom of the card ('' = game name). */
+  footer: string;
+  /** No notification sound or push. */
+  silent: boolean;
+  /** Photos are blurred until tapped. */
+  spoiler: boolean;
+  /** Index of the photo shown small in the card's corner (-1 = none). */
+  corner: number;
 }
 
 export function newDraft(type: PostType, s: Settings): Draft {
-  return { type, channelId: s.defaults[type] ?? s.channels[0]?.id ?? '', values: {}, ping: 'none', style: 'embed', play: TYPE_BY_ID[type].play };
+  return { type, channelId: s.defaults[type] ?? s.channels[0]?.id ?? '', values: {}, ping: 'none', style: 'embed', play: TYPE_BY_ID[type].play, color: null, footer: '', silent: false, spoiler: false, corner: -1 };
 }
+
+/** Fill in options added since a draft was saved. */
+export function fixDraft(d: Partial<Draft>, s: Settings): Draft {
+  const type = d.type && TYPE_BY_ID[d.type] ? d.type : 'update';
+  return { ...newDraft(type, s), ...d, type };
+}
+
+/** Colours to pick from for the card's edge. */
+export const COLORS: [number, string][] = [
+  [0x8b5cf6, 'Violet'], [0x3b82f6, 'Blue'], [0x22d3ee, 'Ice'], [0x10b981, 'Green'], [0xf59e0b, 'Gold'],
+  [0xf97316, 'Ember'], [0xef4444, 'Red'], [0xec4899, 'Pink'], [0xf8fafc, 'White'], [0x111827, 'Black'],
+];
 
 /** "a\n- b\n• c" → "• a\n• b\n• c" */
 export function bullets(text: string): string {
@@ -206,6 +242,8 @@ function parts(d: Draft): Parts {
       if (v('weakness')) fields.push({ name: '🎯 Weakness', value: v('weakness'), inline: true });
       if (v('drops')) fields.push({ name: '💎 Drops', value: v('drops'), inline: true });
       return { title: `🐉 New monster: ${v('name')}${v('epithet') ? ` — ${v('epithet')}` : ''}`, description: v('body'), fields };
+    case 'poll':
+      return { title: `📊 ${v('question')}`, description: v('body'), fields };
     case 'maintenance':
       when('start', '⏳ Starts', true);
       when('end', '✅ Back online', false);
@@ -228,7 +266,8 @@ export interface Photo { name: string; blob: Blob }
 export function buildPost(d: Draft, s: Settings, photos: Photo[], now = new Date()): { payload: MessagePayload; files: OutFile[] } {
   const t = TYPE_BY_ID[d.type];
   const p = parts(d);
-  const files: OutFile[] = photos.map((ph, i) => ({ name: `photo${i + 1}${extension(ph)}`, blob: ph.blob }));
+  const poll = d.type === 'poll';
+  const files: OutFile[] = poll ? [] : photos.map((ph, i) => ({ name: `${d.spoiler ? 'SPOILER_' : ''}photo${i + 1}${extension(ph)}`, blob: ph.blob }));
   const link = s.gameLink.trim();
   const fields = [...p.fields];
   if (d.play && link) fields.push({ name: '▶️ Play', value: `[Play ${s.gameName || 'the game'} on Roblox](${link})` });
@@ -239,24 +278,40 @@ export function buildPost(d: Draft, s: Settings, photos: Photo[], now = new Date
   const payload: MessagePayload = { allowed_mentions: allowed };
   if (s.botName.trim()) payload.username = s.botName.trim().slice(0, LIMITS.username);
   if (/^https?:\/\//.test(s.avatarUrl.trim())) payload.avatar_url = s.avatarUrl.trim();
+  if (d.silent) payload.flags = SILENT;
 
-  if (d.style === 'plain') {
+  if (poll) {
+    // A Discord poll: the text goes above it; polls can't carry a card or photos.
+    const answers = (d.values.answers ?? '').split('\n').map((l) => l.trim().replace(/^[-•*]\s*/, '')).filter(Boolean);
+    payload.poll = {
+      question: { text: (d.values.question ?? '').trim() },
+      answers: answers.map((text) => ({ poll_media: { text } })),
+      duration: Math.max(1, Math.min(768, parseInt(d.values.duration ?? '24', 10) || 24)),
+      allow_multiselect: d.values.multi === '1',
+    };
+    const text = [mention, (d.values.body ?? '').trim()].filter(Boolean).join('\n');
+    if (text) payload.content = text;
+  } else if (d.style === 'plain') {
     const lines = [mention, `**${p.title}**`, p.description, ...fields.map((f) => `**${f.name}:** ${f.value.replace(/\n/g, ' · ')}`)].filter(Boolean);
     payload.content = lines.join('\n');
   } else {
     const main: Embed = {
       title: p.title.slice(0, LIMITS.title),
-      color: t.color,
+      color: d.color ?? t.color,
       timestamp: now.toISOString(),
-      footer: { text: s.gameName || 'Riftborn' },
+      footer: { text: d.footer.trim() || s.gameName || 'Riftborn' },
     };
     if (p.description) main.description = p.description;
     if (fields.length) main.fields = fields;
     if (link) main.url = link;
     const embeds: Embed[] = [main];
-    if (files[0]) main.image = { url: `attachment://${files[0].name}` };
+    // One photo can sit small in the card's top-right corner (a monster icon, a logo…).
+    const corner = files[d.corner];
+    if (corner) main.thumbnail = { url: `attachment://${corner.name}` };
+    const big = files.filter((f) => f !== corner);
+    if (big[0]) main.image = { url: `attachment://${big[0].name}` };
     // Gallery: Discord shows up to 4 pictures together when the cards share the same link.
-    if (link) for (const f of files.slice(1, 4)) embeds.push({ url: link, image: { url: `attachment://${f.name}` } });
+    if (link) for (const f of big.slice(1, 4)) embeds.push({ url: link, image: { url: `attachment://${f.name}` } });
     payload.embeds = embeds;
     if (mention) payload.content = mention;
   }

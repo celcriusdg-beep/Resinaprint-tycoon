@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { deleteMessage, messageLink, parseWebhook } from './discord';
-import { TYPE_BY_ID } from './posts';
+import { TYPE_BY_ID, fixDraft } from './posts';
 import { useStore, type Sent as SentT } from './store';
 import { Button, Card, timeAgo } from './ui';
 
@@ -27,7 +27,7 @@ export function Sent() {
 
   function again(s: SentT) {
     if (!s.draft) return;
-    useStore.getState().setDraft(() => ({ ...s.draft!, channelId: settings.channels.some((c) => c.id === s.draft!.channelId) ? s.draft!.channelId : settings.channels[0]?.id ?? '' }));
+    useStore.getState().setDraft(() => ({ ...fixDraft(s.draft!, settings), channelId: settings.channels.some((c) => c.id === s.draft!.channelId) ? s.draft!.channelId : settings.channels[0]?.id ?? '' }));
     useStore.getState().setTab('post');
     useStore.getState().say('Loaded into a new post — add photos and send.');
   }

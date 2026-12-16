@@ -40,7 +40,8 @@ describe('posts', () => {
       expect(missing(d), t.id).toEqual([]);
       const { payload, files } = buildPost(d, settings, [photo(1)]);
       expect(checkMessage(payload, files), t.id).toEqual([]);
-      expect(payload.embeds![0].image?.url).toBe('attachment://photo1.jpg');
+      if (t.id === 'poll') expect(payload.poll!.answers.length).toBe(3);
+      else expect(payload.embeds![0].image?.url).toBe('attachment://photo1.jpg');
       expect(payload.username).toBe('Riftborn Bot');
       expect(payload.avatar_url).toBe(settings.avatarUrl);
     }

@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { checkMessage, messageLink, parseWebhook, send, webhookInfo } from './discord';
 import { shrink, thumbnail } from './images';
-import { POST_TYPES, TYPE_BY_ID, buildPost, missing, newDraft, plainTitle, threatBar, type FieldDef, type PostType } from './posts';
+import { COLORS, POST_TYPES, TYPE_BY_ID, buildPost, missing, newDraft, plainTitle, threatBar, type FieldDef, type PostType } from './posts';
 import { DiscordPreview } from './Preview';
 import { uid, useStore, type DraftPhoto } from './store';
 import { Button, Card, Label, Modal, Seg } from './ui';
+import { RichInput } from './Editor';
 
 const MAX_PHOTOS = 10;
 
@@ -23,7 +24,7 @@ export function Compose() {
   const bytes = photos.reduce((t, p) => t + p.blob.size, 0);
 
   const set = (key: string, v: string) => setDraft((d) => ({ ...d, values: { ...d.values, [key]: v } }));
-  const pickType = (t: PostType) => setDraft((d) => ({ ...d, type: t, channelId: settings.defaults[t] ?? d.channelId, play: TYPE_BY_ID[t].play }));
+  const pickType = (t: PostType) => setDraft((d) => ({ ...d, type: t, channelId: settings.defaults[t] ?? d.channelId, play: TYPE_BY_ID[t].play, color: null }));
 
   async function addFiles(list: FileList | null) {
     if (!list?.length) return;
@@ -45,12 +46,21 @@ export function Compose() {
     if (fileRef.current) fileRef.current.value = '';
   }
 
+  const cornerId = photos[draft.corner]?.id;
+  const reorder = (list: DraftPhoto[], corner: string | undefined) => {
+    useStore.getState().setPhotos(list);
+    setDraft((d) => ({ ...d, corner: corner ? list.findIndex((x) => x.id === corner) : -1 }));
+  };
   const removePhoto = (id: string) => {
     const p = photos.find((x) => x.id === id);
     if (p) URL.revokeObjectURL(p.url);
-    useStore.getState().setPhotos(photos.filter((x) => x.id !== id));
+    reorder(photos.filter((x) => x.id !== id), cornerId === id ? undefined : cornerId);
   };
-  const makeMain = (id: string) => useStore.getState().setPhotos([...photos.filter((x) => x.id === id), ...photos.filter((x) => x.id !== id)]);
+  const makeMain = (id: string) => reorder([...photos.filter((x) => x.id === id), ...photos.filter((x) => x.id !== id)], cornerId === id ? undefined : cornerId);
+  const toggleCorner = (id: string) => setDraft((d) => ({ ...d, corner: cornerId === id ? -1 : photos.findIndex((x) => x.id === id) }));
+  const mainId = photos.find((x) => x.id !== cornerId)?.id;
+  const poll = draft.type === 'poll';
+  const typeColor = `#${type.color.toString(16).padStart(6, '0')}`;
 
   function clear() {
     for (const p of photos) URL.revokeObjectURL(p.url);
@@ -117,12 +127,14 @@ export function Compose() {
         {type.fields.map((f) => <FieldInput key={`${draft.type}-${f.key}`} def={f} value={draft.values[f.key] ?? ''} onChange={(v) => set(f.key, v)} />)}
       </Card>
 
+      {poll ? <p className="muted small">Polls can't have photos or a card — Discord shows the poll itself. Voting results stay up after it closes.</p> : (
       <Card title={`📷 Photos${photos.length ? ` (${photos.length}/${MAX_PHOTOS})` : ''}`} right={photos.length ? <span className="muted small">{(bytes / 1024 / 1024).toFixed(1)} MB</span> : undefined}>
         <div className="photos">
-          {photos.map((p, i) => (
-            <div key={p.id} className={`photo${i === 0 ? ' main' : ''}`}>
+          {photos.map((p) => (
+            <div key={p.id} className={`photo${p.id === mainId ? ' main' : ''}${p.id === cornerId ? ' corner' : ''}${draft.spoiler ? ' spoiler' : ''}`}>
               <img src={p.url} alt="" />
-              {i === 0 ? <span className="badge">Main</span> : <button className="star" onClick={() => makeMain(p.id)} aria-label="Make main photo">★</button>}
+              {p.id === mainId ? <span className="badge">Main</span> : p.id === cornerId ? <span className="badge corner">Corner</span> : <button className="star" onClick={() => makeMain(p.id)} aria-label="Make main photo">★</button>}
+              {draft.style === 'embed' && <button className="cornerbtn" onClick={() => toggleCorner(p.id)} aria-label="Show small in the corner" title="Show small in the card's corner">◳</button>}
               <button className="rm" onClick={() => removePhoto(p.id)} aria-label="Remove photo">✕</button>
             </div>
           ))}
@@ -134,8 +146,10 @@ export function Compose() {
           )}
         </div>
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => addFiles(e.target.files)} />
+        {photos.length > 0 && draft.style === 'embed' && <p className="hint">★ = big picture · ◳ = small picture in the card's corner (great for a monster icon or logo).</p>}
         {photos.length > 1 && !settings.gameLink && draft.style === 'embed' && <p className="hint">Tip: add your Roblox game link in Setup and the first 4 photos show together as a gallery.</p>}
       </Card>
+      )}
 
       <Card title="📨 Where and how">
         <Label text="Channel" hint={channel?.forum ? 'Forum channel: this post starts a new thread named after the title.' : undefined}>
@@ -152,14 +166,46 @@ export function Compose() {
             ...(settings.roleId ? [{ id: 'role' as const, label: `@${settings.roleName || 'role'}` }] : []),
           ]} />
         </div>
-        <div className="field">
-          <span className="field-label">Look</span>
-          <Seg value={draft.style} onPick={(v) => setDraft((d) => ({ ...d, style: v }))} options={[{ id: 'embed', label: '🪪 Card' }, { id: 'plain', label: '💬 Plain text' }]} />
-        </div>
-        {settings.gameLink && (
+        {!poll && (
+          <div className="field">
+            <span className="field-label">Look</span>
+            <Seg value={draft.style} onPick={(v) => setDraft((d) => ({ ...d, style: v }))} options={[{ id: 'embed', label: '🪪 Card' }, { id: 'plain', label: '💬 Plain text' }]} />
+          </div>
+        )}
+        {settings.gameLink && !poll && (
           <label className="check"><input type="checkbox" checked={draft.play} onChange={(e) => setDraft((d) => ({ ...d, play: e.target.checked }))} /> Add “▶️ Play on Roblox” link</label>
         )}
       </Card>
+
+      <details className="card more" open={draft.silent || draft.spoiler || draft.color !== null || !!draft.footer}>
+        <summary><h2>✨ More options</h2></summary>
+        <div className="more-body">
+        {!poll && draft.style === 'embed' && (
+          <div className="field">
+            <span className="field-label">Card colour</span>
+            <div className="swatches">
+              <button type="button" className={`swatch auto${draft.color === null ? ' on' : ''}`} style={{ background: typeColor }} onClick={() => setDraft((d) => ({ ...d, color: null }))} aria-label="Post type colour">{type.icon}</button>
+              {COLORS.map(([c, name]) => {
+                const hex = `#${c.toString(16).padStart(6, '0')}`;
+                return <button type="button" key={c} className={`swatch${draft.color === c ? ' on' : ''}`} style={{ background: hex }} onClick={() => setDraft((d) => ({ ...d, color: c }))} aria-label={name} title={name} />;
+              })}
+              <label className="swatch custom" title="Any colour">
+                <input type="color" value={draft.color !== null ? `#${draft.color.toString(16).padStart(6, '0')}` : typeColor} onChange={(e) => setDraft((d) => ({ ...d, color: parseInt(e.target.value.slice(1), 16) }))} />
+                🎨
+              </label>
+            </div>
+          </div>
+        )}
+        {!poll && draft.style === 'embed' && (
+          <Label text="Footer (small line at the bottom)">
+            <RichInput value={draft.footer} placeholder={settings.gameName || 'Riftborn'} onChange={(v) => setDraft((d) => ({ ...d, footer: v }))} />
+          </Label>
+        )}
+        <label className="check"><input type="checkbox" checked={draft.silent} onChange={(e) => setDraft((d) => ({ ...d, silent: e.target.checked }))} /> 🔕 Silent — no notification sound or push</label>
+        {!poll && <label className="check"><input type="checkbox" checked={draft.spoiler} onChange={(e) => setDraft((d) => ({ ...d, spoiler: e.target.checked }))} /> 🙈 Spoiler photos — blurred until people tap them</label>}
+        <p className="hint">Formatting: select text and use the bar above each box. <b>𝒜a</b> gives special letters (also in titles). Server emojis: type <code>{'<:name:id>'}</code> (get it by sending <code>{'\\:emoji:'}</code> in Discord).</p>
+        </div>
+      </details>
 
       {problems.length > 0 && <div className="problems">{problems.map((p) => <span key={p}>⚠️ {p}</span>)}</div>}
 
@@ -188,7 +234,7 @@ function FieldInput({ def, value, onChange }: { def: FieldDef; value: string; on
     case 'lines':
       return (
         <Label text={label} hint={def.hint} count={def.kind === 'textarea' ? [value.length, 4000] : undefined}>
-          <textarea value={value} rows={def.kind === 'lines' ? 3 : 4} placeholder={def.placeholder} onChange={(e) => onChange(e.target.value)} />
+          <RichInput multiline plain={def.plain} value={value} rows={def.kind === 'lines' ? 3 : 4} placeholder={def.placeholder} onChange={onChange} />
         </Label>
       );
     case 'datetime':
@@ -205,10 +251,20 @@ function FieldInput({ def, value, onChange }: { def: FieldDef; value: string; on
         </Label>
       );
     }
+    case 'select':
+      return (
+        <Label text={label} hint={def.hint}>
+          <select value={value || def.options?.find((o) => o[0] === '24')?.[0] || def.options?.[0]?.[0]} onChange={(e) => onChange(e.target.value)}>
+            {def.options?.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </Label>
+      );
+    case 'toggle':
+      return <label className="check"><input type="checkbox" checked={value === '1'} onChange={(e) => onChange(e.target.checked ? '1' : '')} /> {def.label}</label>;
     default:
       return (
         <Label text={label} hint={def.hint}>
-          <input type="text" value={value} placeholder={def.placeholder} onChange={(e) => onChange(e.target.value)} />
+          <RichInput value={value} placeholder={def.placeholder} onChange={onChange} />
         </Label>
       );
   }
