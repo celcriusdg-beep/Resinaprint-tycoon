@@ -2,6 +2,8 @@ import { useRef, useState, type ReactNode } from 'react';
 import { timeTag } from './discord';
 import { FONTS, fontSelection, insert, prefixLines, toFont, toPlain, wrap, type Edit } from './fancy';
 import { md } from './Preview';
+import { emojiCode, emojiUrl } from './emoji';
+import { useStore } from './store';
 import { Button, Modal } from './ui';
 
 type El = HTMLInputElement | HTMLTextAreaElement;
@@ -15,6 +17,7 @@ export function RichInput({ value, onChange, multiline, rows, placeholder, plain
   const [fonts, setFonts] = useState(false);
   const [stamp, setStamp] = useState(false);
   const [link, setLink] = useState(false);
+  const [emojis, setEmojis] = useState(false);
 
   const sel = () => {
     const el = ref.current;
@@ -39,11 +42,17 @@ export function RichInput({ value, onChange, multiline, rows, placeholder, plain
     <button type="button" className={`tb${cls ? ' ' + cls : ''}`} title={title} aria-label={title} onPointerDown={keep} onMouseDown={keep} onClick={onClick}>{label}</button>
   );
 
-  const fancyBtn = <B label={<span className="aa">𝒜a</span>} title="Special letters" cls="fancy" onClick={() => setFonts(true)} />;
+  const fancyBtn = (
+    <>
+      <B label="😀" title="Your server emojis" cls="emo" onClick={() => setEmojis(true)} />
+      <B label={<span className="aa">𝒜a</span>} title="Special letters" cls="fancy" onClick={() => setFonts(true)} />
+    </>
+  );
   const sheets = (
     <>
       {fonts && <FontSheet sample={selected() || value} onPick={(id) => { const { start, end } = sel(); apply(fontSelection(value, start, end, id)); setFonts(false); }} onClose={() => setFonts(false)} />}
       {stamp && <StampSheet onPick={(t) => { const { start, end } = sel(); apply(insert(value, start, end, t)); setStamp(false); }} onClose={() => setStamp(false)} />}
+      {emojis && <EmojiSheet onPick={(code) => { const { start, end } = sel(); apply(insert(value, start, end, code + ' ')); setEmojis(false); }} onClose={() => setEmojis(false)} />}
       {link && <LinkSheet label={selected()} onPick={(t) => { const { start, end } = sel(); apply(insert(value, start, end, t)); setLink(false); }} onClose={() => setLink(false)} />}
     </>
   );
@@ -134,6 +143,29 @@ function LinkSheet({ label, onPick, onClose }: { label: string; onPick: (text: s
     <Modal title="🔗 Add a link" onClose={onClose} footer={<Button kind="primary" wide disabled={!ok} onClick={() => onPick(text.trim() ? `[${text.trim()}](${url.trim()})` : url.trim())}>Insert</Button>}>
       <label className="field"><span className="field-label">Text people see</span><input type="text" value={text} placeholder="Play now" onChange={(e) => setText(e.target.value)} /></label>
       <label className="field"><span className="field-label">Link</span><input type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} /></label>
+    </Modal>
+  );
+}
+
+function EmojiSheet({ onPick, onClose }: { onPick: (code: string) => void; onClose: () => void }) {
+  const list = useStore((s) => s.settings.emojis ?? []);
+  return (
+    <Modal title="😀 Your server emojis" onClose={onClose}>
+      {!list.length && (
+        <>
+          <p className="muted">No server emojis added yet. Add them in <b>Setup → Server emojis</b> (paste the emoji's code or link once), then they show up here.</p>
+          <Button wide onClick={() => { onClose(); useStore.getState().setTab('setup'); }}>Go to Setup</Button>
+        </>
+      )}
+      <div className="emoji-grid">
+        {list.map((e) => (
+          <button key={e.id} type="button" className="emoji-pick" onClick={() => onPick(emojiCode(e))}>
+            <img src={emojiUrl(e.id, e.animated, 96)} alt="" />
+            <span>:{e.name}:</span>
+          </button>
+        ))}
+      </div>
+      {list.length > 0 && <p className="hint">Phone emojis: just use the emoji keyboard. Custom emojis show in text and field values; in a title the app puts the title just above the card so they show.</p>}
     </Modal>
   );
 }

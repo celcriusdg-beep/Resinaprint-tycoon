@@ -23,7 +23,7 @@ function stamp(unix: number, style: string): string {
 function inline(h: string, roleName: string): string {
   h = h.replace(/&lt;t:(\d+):([FfRtTdD])&gt;/g, (_, u, s) => `<span class="ts">${esc(stamp(parseInt(u, 10), s))}</span>`);
   h = h.replace(/&lt;@&amp;\d+&gt;/g, `<span class="mention">@${esc(roleName)}</span>`);
-  h = h.replace(/&lt;a?:(\w+):\d+&gt;/g, '<span class="emoji">:$1:</span>');
+  h = h.replace(/&lt;(a?):(\w+):(\d+)&gt;/g, (_, an, name, id) => `<img class="cemoji" alt=":${name}:" title=":${name}:" onerror="this.replaceWith(this.alt)" src="https://cdn.discordapp.com/emojis/${id}.${an ? 'gif' : 'webp'}?size=48&amp;quality=lossless">`);
   h = h.replace(/@(everyone|here)/g, '<span class="mention">@$1</span>');
   h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
   h = h.replace(/`([^`]+)`/g, '<code>$1</code>');

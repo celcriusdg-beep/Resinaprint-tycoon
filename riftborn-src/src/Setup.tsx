@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { parseWebhook, webhookInfo } from './discord';
-import { POST_TYPES, exportCode, importCode, type Channel } from './posts';
+import { ICONS, POST_TYPES, exportCode, importCode, type Channel } from './posts';
+import { CUSTOM_RE, emojiCode, emojiUrl, parseEmoji } from './emoji';
 import { uid, useStore } from './store';
 import { Button, Card, Label } from './ui';
 
@@ -125,6 +126,8 @@ export function Setup() {
         </Card>
       )}
 
+      <EmojiSetup />
+
       <Card title="🎮 Your game and bot">
         <Label text="Game name">
           <input type="text" value={settings.gameName} onChange={(e) => update((s) => ({ ...s, gameName: e.target.value }))} />
@@ -161,5 +164,99 @@ export function Setup() {
 
       <p className="muted small center">Your links stay on this device. Nothing goes anywhere except Discord.</p>
     </div>
+  );
+}
+
+/** Show an emoji: a server emoji as its picture, a normal emoji as itself. */
+export function EmojiView({ value }: { value: string }) {
+  const [broken, setBroken] = useState(false);
+  const m = value.match(new RegExp(CUSTOM_RE.source));
+  if (m && !broken) return <img key={m[3]} className="cemoji big" src={emojiUrl(m[3], m[1] === 'a', 64)} alt={`:${m[2]}:`} onError={() => setBroken(true)} />;
+  if (m) return <span className="uemoji small" title="Couldn't load this emoji">:{m[2]}:</span>;
+  return <span className="uemoji">{value}</span>;
+}
+
+function EmojiSetup() {
+  const { settings } = useStore();
+  const update = useStore((s) => s.setSettings);
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [broken, setBroken] = useState<string | null>(null);
+  const parsed = code.trim() ? parseEmoji(code, name) : null;
+  const list = settings.emojis ?? [];
+  const icons = settings.icons ?? {};
+
+  function add() {
+    if (!parsed) return;
+    update((s) => ({ ...s, emojis: [...(s.emojis ?? []).filter((e) => e.id !== parsed.id), parsed] }));
+    setCode(''); setName('');
+    useStore.getState().say(`Added :${parsed.name}:`);
+  }
+  function remove(id: string) {
+    update((s) => {
+      const keep = Object.fromEntries(Object.entries(s.icons ?? {}).filter(([, v]) => !v?.includes(`:${id}>`)));
+      return { ...s, emojis: (s.emojis ?? []).filter((e) => e.id !== id), icons: keep };
+    });
+  }
+  const setIcon = (key: string, v: string) => update((s) => ({ ...s, icons: { ...(s.icons ?? {}), [key]: v || undefined } }));
+
+  return (
+    <Card title="😀 Server emojis" right={<span className="muted small">{list.length}</span>}>
+      <p className="muted small">Use your own server emojis in posts: pick them with the 😀 button on any text box, and swap the app's emojis (🐉, ☠️, 🗺️…) for yours below.</p>
+      {list.length > 0 && (
+        <div className="emoji-grid">
+          {list.map((e) => (
+            <div key={e.id} className="emoji-pick">
+              <img src={emojiUrl(e.id, e.animated, 96)} alt="" />
+              <span>:{e.name}:</span>
+              <button className="rm" onClick={() => remove(e.id)} aria-label={`Remove :${e.name}:`}>✕</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="add-channel">
+        <b>Add an emoji</b>
+        <Label text="Emoji code or link" hint={code.trim() && !parsed ? <span className="err">That isn't an emoji code. It looks like {'<:xenako:123456789012345678>'} or a cdn.discordapp.com/emojis/… link.</span> : undefined}>
+          <div className="avatar-row">
+            <input type="text" autoComplete="off" autoCapitalize="off" placeholder="<:xenako:123456789012345678>" value={code} onChange={(e) => setCode(e.target.value)} />
+            {parsed && broken !== parsed.id && <img key={parsed.id} src={emojiUrl(parsed.id, parsed.animated, 96)} alt="" onError={() => setBroken(parsed.id)} />}
+          </div>
+        </Label>
+        {parsed && broken === parsed.id && <p className="hint err">Discord has no emoji with ID {parsed.id} (or you're offline). Check the code — a wrong one shows as :{parsed.name}: text in posts.</p>}
+        <Label text="Name (optional)">
+          <input type="text" autoCapitalize="off" placeholder={parsed?.name ?? 'xenako'} value={name} onChange={(e) => setName(e.target.value)} />
+        </Label>
+        <Button kind="primary" wide disabled={!parsed} onClick={add}>Add emoji</Button>
+      </div>
+      <details className="howto">
+        <summary>How do I get an emoji's code?</summary>
+        <ol>
+          <li><b>Easiest (computer):</b> in any channel type a backslash and the emoji, like <code>{'\\:xenako:'}</code>, and send. Discord shows <code>{'<:xenako:1234…>'}</code> — copy that.</li>
+          <li><b>Or:</b> right-click (or long-press) the emoji in a message → <b>Copy Link</b>, and paste the link.</li>
+          <li><b>Or:</b> Server Settings → Emoji, then copy the link of the picture.</li>
+        </ol>
+        <p className="muted small">Emojis from your own server work in posts. If one shows up as <code>:name:</code> text instead of the picture, give <b>@everyone</b> the “Use External Emojis” permission in that channel (webhooks use @everyone's permissions).</p>
+      </details>
+
+      <details className="howto" open={Object.values(icons).some(Boolean)}>
+      <summary>Swap the app's emojis (🐉 ☠️ 🗺️ …) for yours</summary>
+      <p className="muted small">In a card, Discord doesn't show server emojis in the title or the small headings, so the app moves them: a title becomes a big heading just above the card, and a heading's emoji moves into its text.</p>
+      <div className="icon-slots">
+        {ICONS.map((ic) => {
+          const v = icons[ic.key] ?? '';
+          return (
+            <label key={ic.key} className="icon-slot">
+              <EmojiView value={v || ic.def} />
+              <span className="small">{ic.label}</span>
+              <select value={v} onChange={(e) => setIcon(ic.key, e.target.value)}>
+                <option value="">{ic.def} default</option>
+                {list.map((e) => <option key={e.id} value={emojiCode(e)}>:{e.name}:</option>)}
+              </select>
+            </label>
+          );
+        })}
+      </div>
+      </details>
+    </Card>
   );
 }

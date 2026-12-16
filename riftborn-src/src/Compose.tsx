@@ -86,7 +86,7 @@ export function Compose() {
       }
       const thumb = photos[0] ? await thumbnail(photos[0].blob) : undefined;
       useStore.getState().addSent({
-        id: uid(), at: Date.now(), type: draft.type, title: plainTitle(draft), channelId: channel.id, channelName: channel.name,
+        id: uid(), at: Date.now(), type: draft.type, title: plainTitle(draft, settings), channelId: channel.id, channelName: channel.name,
         messageId: msg.id, discordChannelId: msg.channel_id, guildId, threadId: channel.forum ? msg.channel_id : undefined,
         photos: photos.length, thumb, draft: { ...draft, channelId: channel.id },
       });

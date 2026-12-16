@@ -69,7 +69,7 @@ export interface MessagePayload {
 
 export interface Poll {
   question: { text: string };
-  answers: { poll_media: { text: string } }[];
+  answers: { poll_media: { text: string; emoji?: { id?: string; name?: string } } }[];
   /** Hours, 1–768. */
   duration: number;
   allow_multiselect: boolean;

@@ -35,6 +35,14 @@ ask for its code/hosting first.
   titles, where Discord ignores markdown). Draft options: card colour, footer, silent (`flags` 4096), spoiler photos
   (`SPOILER_` file names), corner picture (`thumbnail`). New **Poll** type (`payload.poll`: 2–10 answers ≤ 55 chars,
   1 h–2 weeks, multi-select; no card or photos). `fixDraft` fills new options into old saved drafts. Tests: `tests/options.test.ts`.
+- Server (custom) emojis (added 16 Dec 2026): `emoji.ts` (`parseEmoji` reads `<:name:id>`, cdn.discordapp.com/emojis links,
+  `name:id` or a bare ID; `emojiCode`, `emojiUrl`, `stripCustom`, `leadingCustom`). Settings `emojis` (library) and `icons`
+  (slot → emoji; `ICONS` in posts.ts lists all 22 emojis the app uses, `icon(s, key)`). Discord doesn't render custom
+  emojis in embed titles, field names or footers, so `buildPost` puts a title containing one in the message content as
+  `## …` above the card and moves a field name's emoji into the value; forum thread names strip them; a leading custom
+  emoji in a poll answer becomes `poll_media.emoji.id`. UI: 😀 button on every text box (picker), Setup → Server emojis
+  (add, preview with "no such emoji" warning, swap slots). Webhooks need @everyone "Use External Emojis" in the channel if
+  emojis show as :name: text. Tests: `tests/emoji.test.ts`. Environment also allows cdn.discordapp.com (emoji pictures).
 - `images.ts`: shrink photos on the phone (≤ 2048 px JPEG, quality down to ~0.6, then 1600 px) to ~900 KB; GIFs and
   small images untouched. `store.ts`: zustand; settings/draft/history in localStorage, draft photos in IndexedDB.
 - UI: `Compose.tsx` (Post tab), `Preview.tsx` (Discord-look preview, small markdown renderer), `Sent.tsx` (history,

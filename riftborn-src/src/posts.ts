@@ -1,4 +1,5 @@
 import { LIMITS, SILENT, timeTag, type Embed, type EmbedField, type MessagePayload, type OutFile } from './discord';
+import { hasCustom, leadingCustom, stripCustom, type CustomEmoji } from './emoji';
 
 // The kinds of game updates you can post, and how each becomes a Discord message.
 
@@ -140,6 +141,41 @@ export interface Settings {
   channels: Channel[];
   /** Default channel per post type. */
   defaults: Partial<Record<PostType, string>>;
+  /** Your server's own emojis, to insert in posts. */
+  emojis: CustomEmoji[];
+  /** Emoji used for each icon slot (see ICONS): a custom emoji code or a normal emoji. Empty = default. */
+  icons: Partial<Record<string, string>>;
+}
+
+/** Every emoji the app puts in posts, which you can swap for your own server emojis. */
+export const ICONS: { key: string; label: string; def: string }[] = [
+  { key: 'update', label: 'Update', def: '🚀' },
+  { key: 'patch', label: 'Patch notes', def: '🛠️' },
+  { key: 'peek', label: 'Sneak peek', def: '👀' },
+  { key: 'announce', label: 'Announcement', def: '📢' },
+  { key: 'event', label: 'Event', def: '🎉' },
+  { key: 'monster', label: 'New monster', def: '🐉' },
+  { key: 'poll', label: 'Poll', def: '📊' },
+  { key: 'maintenance', label: 'Maintenance', def: '🔧' },
+  { key: 'added', label: 'Patch: New', def: '✨' },
+  { key: 'changed', label: 'Patch: Changed', def: '🔧' },
+  { key: 'fixed', label: 'Patch: Fixed', def: '🐞' },
+  { key: 'threat', label: 'Monster: Threat', def: '☠️' },
+  { key: 'habitat', label: 'Monster: Habitat', def: '🗺️' },
+  { key: 'weakness', label: 'Monster: Weakness', def: '🎯' },
+  { key: 'drops', label: 'Monster: Drops', def: '💎' },
+  { key: 'starts', label: 'Event: Starts', def: '🕒' },
+  { key: 'ends', label: 'Event: Ends', def: '🏁' },
+  { key: 'rewards', label: 'Event: Rewards', def: '🎁' },
+  { key: 'down', label: 'Maintenance: Starts', def: '⏳' },
+  { key: 'back', label: 'Maintenance: Back online', def: '✅' },
+  { key: 'compensation', label: 'Maintenance: Compensation', def: '🎁' },
+  { key: 'play', label: 'Play on Roblox', def: '▶️' },
+];
+const ICON_DEFAULT = Object.fromEntries(ICONS.map((i) => [i.key, i.def]));
+
+export function icon(s: Pick<Settings, 'icons'> | undefined, key: string): string {
+  return (s?.icons?.[key] ?? '').trim() || ICON_DEFAULT[key] || '';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -151,6 +187,8 @@ export const DEFAULT_SETTINGS: Settings = {
   roleName: '',
   channels: [],
   defaults: {},
+  emojis: [],
+  icons: {},
 };
 
 export interface Draft {
@@ -212,8 +250,9 @@ export function missing(d: Draft): string[] {
 
 interface Parts { title: string; description: string; fields: EmbedField[] }
 
-function parts(d: Draft): Parts {
+function parts(d: Draft, s?: Settings): Parts {
   const v = (k: string) => (d.values[k] ?? '').trim();
+  const i = (k: string) => icon(s, k);
   const fields: EmbedField[] = [];
   const when = (k: string, label: string, countdown: boolean) => {
     const t = parseLocal(v(k));
@@ -222,39 +261,39 @@ function parts(d: Draft): Parts {
   const join = (...xs: string[]) => xs.filter(Boolean).join('\n\n');
   switch (d.type) {
     case 'update':
-      return { title: `🚀 ${v('version') ? `${v('version')} — ` : ''}${v('title')}`, description: join(v('body'), bullets(v('highlights'))), fields };
+      return { title: `${i('update')} ${v('version') ? `${v('version')} — ` : ''}${v('title')}`, description: join(v('body'), bullets(v('highlights'))), fields };
     case 'patch': {
       const sec = (label: string, k: string) => (v(k) ? `**${label}**\n${bullets(v(k))}` : '');
-      return { title: `🛠️ Patch notes ${v('version')}${v('title') ? ` — ${v('title')}` : ''}`, description: join(v('note'), sec('✨ New', 'added'), sec('🔧 Changed', 'changed'), sec('🐞 Fixed', 'fixed')), fields };
+      return { title: `${i('patch')} Patch notes ${v('version')}${v('title') ? ` — ${v('title')}` : ''}`, description: join(v('note'), sec(`${i('added')} New`, 'added'), sec(`${i('changed')} Changed`, 'changed'), sec(`${i('fixed')} Fixed`, 'fixed')), fields };
     }
     case 'peek':
-      return { title: `👀 ${v('title') || 'Sneak peek'}`, description: v('body'), fields };
+      return { title: `${i('peek')} ${v('title') || 'Sneak peek'}`, description: v('body'), fields };
     case 'announce':
-      return { title: `📢 ${v('title')}`, description: v('body'), fields };
+      return { title: `${i('announce')} ${v('title')}`, description: v('body'), fields };
     case 'event':
-      when('start', '🕒 Starts', true);
-      when('end', '🏁 Ends', false);
-      if (v('rewards')) fields.push({ name: '🎁 Rewards', value: bullets(v('rewards')) });
-      return { title: `🎉 ${v('title')}`, description: v('body'), fields };
+      when('start', `${i('starts')} Starts`, true);
+      when('end', `${i('ends')} Ends`, false);
+      if (v('rewards')) fields.push({ name: `${i('rewards')} Rewards`, value: bullets(v('rewards')) });
+      return { title: `${i('event')} ${v('title')}`, description: v('body'), fields };
     case 'monster':
-      fields.push({ name: '☠️ Threat', value: threatBar(parseFloat(v('threat')) || 5) });
-      if (v('habitat')) fields.push({ name: '🗺️ Habitat', value: v('habitat'), inline: true });
-      if (v('weakness')) fields.push({ name: '🎯 Weakness', value: v('weakness'), inline: true });
-      if (v('drops')) fields.push({ name: '💎 Drops', value: v('drops'), inline: true });
-      return { title: `🐉 New monster: ${v('name')}${v('epithet') ? ` — ${v('epithet')}` : ''}`, description: v('body'), fields };
+      fields.push({ name: `${i('threat')} Threat`, value: threatBar(parseFloat(v('threat')) || 5) });
+      if (v('habitat')) fields.push({ name: `${i('habitat')} Habitat`, value: v('habitat'), inline: true });
+      if (v('weakness')) fields.push({ name: `${i('weakness')} Weakness`, value: v('weakness'), inline: true });
+      if (v('drops')) fields.push({ name: `${i('drops')} Drops`, value: v('drops'), inline: true });
+      return { title: `${i('monster')} New monster: ${v('name')}${v('epithet') ? ` — ${v('epithet')}` : ''}`, description: v('body'), fields };
     case 'poll':
-      return { title: `📊 ${v('question')}`, description: v('body'), fields };
+      return { title: `${i('poll')} ${v('question')}`, description: v('body'), fields };
     case 'maintenance':
-      when('start', '⏳ Starts', true);
-      when('end', '✅ Back online', false);
-      if (v('compensation')) fields.push({ name: '🎁 Compensation', value: v('compensation') });
-      return { title: '🔧 Maintenance', description: v('body'), fields };
+      when('start', `${i('down')} Starts`, true);
+      when('end', `${i('back')} Back online`, false);
+      if (v('compensation')) fields.push({ name: `${i('compensation')} Compensation`, value: v('compensation') });
+      return { title: `${i('maintenance')} Maintenance`, description: v('body'), fields };
   }
 }
 
-/** Plain title for a forum thread name or the history list. */
-export function plainTitle(d: Draft): string {
-  return parts(d).title.slice(0, LIMITS.threadName);
+/** Plain title for a forum thread name or the history list (custom emojis can't show there). */
+export function plainTitle(d: Draft, s?: Settings): string {
+  return stripCustom(parts(d, s).title).slice(0, LIMITS.threadName);
 }
 
 export interface Photo { name: string; blob: Blob }
@@ -265,12 +304,12 @@ export interface Photo { name: string; blob: Blob }
  */
 export function buildPost(d: Draft, s: Settings, photos: Photo[], now = new Date()): { payload: MessagePayload; files: OutFile[] } {
   const t = TYPE_BY_ID[d.type];
-  const p = parts(d);
+  const p = parts(d, s);
   const poll = d.type === 'poll';
   const files: OutFile[] = poll ? [] : photos.map((ph, i) => ({ name: `${d.spoiler ? 'SPOILER_' : ''}photo${i + 1}${extension(ph)}`, blob: ph.blob }));
   const link = s.gameLink.trim();
   const fields = [...p.fields];
-  if (d.play && link) fields.push({ name: '▶️ Play', value: `[Play ${s.gameName || 'the game'} on Roblox](${link})` });
+  if (d.play && link) fields.push({ name: `${icon(s, 'play')} Play`, value: `[Play ${s.gameName || 'the game'} on Roblox](${link})` });
 
   const mention = d.ping === 'here' ? '@here' : d.ping === 'everyone' ? '@everyone' : d.ping === 'role' && s.roleId ? `<@&${s.roleId}>` : '';
   const allowed: MessagePayload['allowed_mentions'] = d.ping === 'here' || d.ping === 'everyone' ? { parse: ['everyone'] } : d.ping === 'role' && s.roleId ? { parse: [], roles: [s.roleId] } : { parse: [] };
@@ -285,7 +324,11 @@ export function buildPost(d: Draft, s: Settings, photos: Photo[], now = new Date
     const answers = (d.values.answers ?? '').split('\n').map((l) => l.trim().replace(/^[-•*]\s*/, '')).filter(Boolean);
     payload.poll = {
       question: { text: (d.values.question ?? '').trim() },
-      answers: answers.map((text) => ({ poll_media: { text } })),
+      // A custom emoji at the start of an answer becomes the answer's icon.
+      answers: answers.map((text) => {
+        const lead = leadingCustom(text);
+        return lead ? { poll_media: { text: stripCustom(lead.rest), emoji: { id: lead.emoji.id } } } : { poll_media: { text: stripCustom(text) } };
+      }),
       duration: Math.max(1, Math.min(768, parseInt(d.values.duration ?? '24', 10) || 24)),
       allow_multiselect: d.values.multi === '1',
     };
@@ -295,8 +338,17 @@ export function buildPost(d: Draft, s: Settings, photos: Photo[], now = new Date
     const lines = [mention, `**${p.title}**`, p.description, ...fields.map((f) => `**${f.name}:** ${f.value.replace(/\n/g, ' · ')}`)].filter(Boolean);
     payload.content = lines.join('\n');
   } else {
+    // Discord doesn't show custom emojis in card titles or field headings: a title with one goes above the card as a
+    // big heading, and a field's emoji moves to the start of its value.
+    const titleAbove = hasCustom(p.title);
+    for (const f of fields) {
+      if (!hasCustom(f.name)) continue;
+      const emo = f.name.match(/<a?:\w{2,32}:\d{15,22}>/g)!.join(' ');
+      f.name = stripCustom(f.name) || '\u200b';
+      f.value = `${emo} ${f.value}`;
+    }
     const main: Embed = {
-      title: p.title.slice(0, LIMITS.title),
+      title: titleAbove ? undefined : p.title.slice(0, LIMITS.title),
       color: d.color ?? t.color,
       timestamp: now.toISOString(),
       footer: { text: d.footer.trim() || s.gameName || 'Riftborn' },
@@ -313,10 +365,12 @@ export function buildPost(d: Draft, s: Settings, photos: Photo[], now = new Date
     // Gallery: Discord shows up to 4 pictures together when the cards share the same link.
     if (link) for (const f of big.slice(1, 4)) embeds.push({ url: link, image: { url: `attachment://${f.name}` } });
     payload.embeds = embeds;
-    if (mention) payload.content = mention;
+    const above = [mention, titleAbove ? `## ${p.title}` : ''].filter(Boolean).join('\n');
+    if (above) payload.content = above;
+    if (titleAbove) delete main.title;
   }
   const ch = s.channels.find((c) => c.id === d.channelId);
-  if (ch?.forum) payload.thread_name = plainTitle(d);
+  if (ch?.forum) payload.thread_name = plainTitle(d, s);
   return { payload, files };
 }
 
