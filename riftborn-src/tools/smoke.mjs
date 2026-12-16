@@ -305,6 +305,17 @@ const p6 = posts[before4];
 const tf = p6?.payload?.embeds?.[0]?.fields?.[0];
 check('sent with 8 purple flame stars + 2 empty', !!tf && tf.name.endsWith('Threat — Hard') && tf.value.includes('<a:rb_star_hard:300000000000000002>'.repeat(8) + '<:rb_star_empty:300000000000000003>'.repeat(2) + ' 8/10'), JSON.stringify(tf));
 
+// Emojis added earlier without their spots get filled when the app opens
+await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('riftborn-settings')); st.icons = {}; localStorage.setItem('riftborn-settings', JSON.stringify(st)); });
+await page.reload();
+await wait(1000);
+await click('Setup', '.tabs button');
+await wait(300);
+check('star spots filled again on open (setup shows all three)', await page.evaluate(() => document.querySelector('.star-status')?.textContent.includes('All three stars are your own')));
+check('version shown', await page.evaluate(() => /Version \d{4}-\d\d-\d\d/.test(document.body.textContent)));
+await page.evaluate(() => document.querySelector('.star-status').scrollIntoView());
+await shot('14-star-status');
+
 check('no console errors', errors.length === 0, errors.join(' | '));
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 await browser.close();

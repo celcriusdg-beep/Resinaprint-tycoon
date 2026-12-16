@@ -5,6 +5,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 // The production build is written to ../riftshop so the repository's static hosting serves the app at
 // /riftshop/ (the address the home-screen icon already uses). All paths are relative.
 export default defineConfig({
+  // Shown in Setup so you can tell whether the phone has the newest version.
+  define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC') },
   base: './',
   build: { outDir: '../riftshop', emptyOutDir: true, target: 'es2020', chunkSizeWarningLimit: 1600 },
   plugins: [

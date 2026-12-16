@@ -178,14 +178,40 @@ export const ICONS: { key: string; label: string; def: string; pack: string }[] 
   { key: 'play', label: 'Play on Roblox', def: '▶️', pack: 'rb_play' },
 ];
 const ICON_DEFAULT = Object.fromEntries(ICONS.map((i) => [i.key, i.def]));
-const SLOT_BY_NAME = Object.fromEntries(ICONS.map((i) => [i.pack, i.key]));
+const norm = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^rb/, '').replace(/^riftborn/, '');
+/** Other names people might give an emoji for the same spot. */
+const ALIASES: Record<string, string[]> = {
+  star: ['star', 'yellowstar', 'goldstar', 'starfull', 'fullstar', 'threatstar', 'starfilled', 'filledstar', 'staryellow'],
+  starhard: ['starhard', 'hardstar', 'purplestar', 'starpurple', 'flamestar', 'starflame', 'purpleflame', 'purpleflamestar', 'firestar', 'starfire', 'hard'],
+  starempty: ['starempty', 'emptystar', 'staroutline', 'outlinestar', 'greystar', 'graystar', 'starblank', 'blankstar', 'empty'],
+  monster: ['monster', 'newmonster'],
+  added: ['new', 'added', 'sparkle'],
+  back: ['online', 'backonline', 'back'],
+  compensation: ['gift', 'compensation'],
+};
+const SLOT_BY_NAME: Record<string, string> = {};
+for (const i of ICONS) SLOT_BY_NAME[norm(i.pack)] = i.key;
+for (const [slot, names] of Object.entries(ALIASES)) for (const n of names) SLOT_BY_NAME[n] = slot;
 
 /** Extra emojis worth making (not tied to a spot): element icons for monster weaknesses, and the logo. */
 export const EXTRA_EMOJIS = ['rb_fire', 'rb_water', 'rb_thunder', 'rb_ice', 'rb_dragon', 'rb_logo'];
 
 /** Which spot an emoji with this name fills (rb_star → threat star …), if any. */
 export function slotFor(name: string): string | undefined {
-  return SLOT_BY_NAME[name.toLowerCase()];
+  return SLOT_BY_NAME[norm(name)];
+}
+
+/** Put emojis whose names match a spot (rb_star, rb_star_hard…) into the empty spots. Returns how many were filled. */
+export function autoFill(s: Settings, overwrite = false): { settings: Settings; filled: number } {
+  const icons = { ...(s.icons ?? {}) };
+  let filled = 0;
+  for (const e of s.emojis ?? []) {
+    const slot = slotFor(e.name);
+    if (!slot || (icons[slot] && !overwrite)) continue;
+    const code = `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>`;
+    if (icons[slot] !== code) { icons[slot] = code; filled++; }
+  }
+  return { settings: { ...s, icons }, filled };
 }
 
 export function icon(s: Pick<Settings, 'icons'> | undefined, key: string): string {

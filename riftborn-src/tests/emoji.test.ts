@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emojiCode, emojiUrl, parseAll, parseEmoji, stripCustom } from '../src/emoji';
 import { checkMessage } from '../src/discord';
 import { md } from '../src/Preview';
-import { DEFAULT_SETTINGS, buildPost, icon, importCode, exportCode, newDraft, plainTitle, threatBar, threatLevel, slotFor, ICONS, type Draft, type Settings } from '../src/posts';
+import { DEFAULT_SETTINGS, buildPost, icon, importCode, exportCode, newDraft, plainTitle, threatBar, threatLevel, slotFor, autoFill, ICONS, type Draft, type Settings } from '../src/posts';
 
 const XEN = '<:xenako:112233445566778899>';
 const SKULL = '<a:skull:223344556677889900>';
@@ -129,5 +129,33 @@ describe('adding a whole set at once', () => {
     expect(slotFor('rb_fire')).toBeUndefined();
     // Every spot has a unique suggested name.
     expect(new Set(ICONS.map((i) => i.pack)).size).toBe(ICONS.length);
+  });
+});
+
+describe('filling the star spots', () => {
+  it('understands slightly different names', () => {
+    expect(slotFor('rb_empty_star')).toBe('starempty');
+    expect(slotFor('rbStarEmpty')).toBe('starempty');
+    expect(slotFor('purple_flame_star')).toBe('starhard');
+    expect(slotFor('rb_star_flame')).toBe('starhard');
+    expect(slotFor('yellow_star')).toBe('star');
+    expect(slotFor('Riftborn_Star')).toBe('star');
+    expect(slotFor('emoji')).toBeUndefined();
+  });
+
+  it('fills empty spots from emojis already added, without overwriting your picks', () => {
+    const s: Settings = { ...DEFAULT_SETTINGS, emojis: [
+      { name: 'rb_star', id: '400000000000000001', animated: false },
+      { name: 'rb_star_hard', id: '400000000000000002', animated: true },
+      { name: 'rb_star_empty', id: '400000000000000003', animated: false },
+      { name: 'emoji', id: '400000000000000009', animated: false },
+    ], icons: { starempty: '<:mine:400000000000000004>' } };
+    const r = autoFill(s);
+    expect(r.filled).toBe(2);
+    expect(r.settings.icons.star).toBe('<:rb_star:400000000000000001>');
+    expect(r.settings.icons.starhard).toBe('<a:rb_star_hard:400000000000000002>');
+    expect(r.settings.icons.starempty).toBe('<:mine:400000000000000004>');
+    expect(autoFill(s, true).settings.icons.starempty).toBe('<:rb_star_empty:400000000000000003>');
+    expect(threatBar(2, false, r.settings)).toBe('<:rb_star:400000000000000001><:rb_star:400000000000000001>' + '<:mine:400000000000000004>'.repeat(8) + ' 2/10');
   });
 });

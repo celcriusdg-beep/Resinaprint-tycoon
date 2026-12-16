@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { parseWebhook, webhookInfo } from './discord';
-import { EXTRA_EMOJIS, ICONS, POST_TYPES, exportCode, importCode, slotFor, type Channel } from './posts';
+import { EXTRA_EMOJIS, ICONS, POST_TYPES, autoFill, exportCode, importCode, slotFor, threatBar, type Channel } from './posts';
+import { md } from './Preview';
 import { CUSTOM_RE, emojiCode, emojiUrl, parseAll, parseEmoji, type CustomEmoji } from './emoji';
 import { uid, useStore } from './store';
 import { Button, Card, Label } from './ui';
@@ -162,7 +163,7 @@ export function Setup() {
         <Button wide disabled={!code.trim()} onClick={doImport}>Load setup</Button>
       </Card>
 
-      <p className="muted small center">Your links stay on this device. Nothing goes anywhere except Discord.</p>
+      <p className="muted small center">Your links stay on this device. Nothing goes anywhere except Discord.<br />Version {__BUILD__}</p>
     </div>
   );
 }
@@ -264,6 +265,24 @@ function EmojiSetup() {
         </ol>
         <p className="muted small">Emojis from your own server work in posts. If one shows up as <code>:name:</code> text instead of the picture, give <b>@everyone</b> the “Use External Emojis” permission in that channel (webhooks use @everyone's permissions).</p>
       </details>
+
+      <div className="star-status">
+        <b>Threat stars now</b>
+        <div className="star-row"><span className="small">Normal</span><span className="stars" dangerouslySetInnerHTML={{ __html: md(threatBar(6, false, settings)) }} /></div>
+        <div className="star-row"><span className="small">Harder</span><span className="stars" dangerouslySetInnerHTML={{ __html: md(threatBar(6, true, settings)) }} /></div>
+        <span className="hint">
+          {['star', 'starhard', 'starempty'].every((k) => icons[k]) ? '✓ All three stars are your own emojis.'
+            : `Still the app's own: ${['star', 'starhard', 'starempty'].filter((k) => !icons[k]).map((k) => ICONS.find((i) => i.key === k)!.pack).join(', ')}. Add emojis with those names (paste their codes above), or pick them under “Swap the app's emojis”.`}
+
+        </span>
+        {list.length > 0 && (
+          <Button small onClick={() => {
+            const r = autoFill(useStore.getState().settings, true);
+            update(() => r.settings);
+            useStore.getState().say(r.filled ? `Filled ${r.filled} emoji spot${r.filled > 1 ? 's' : ''} from your emoji names.` : `None of your emoji names match a spot (${list.map((e) => e.name).slice(0, 4).join(', ')}…). Pick them by hand below.`, r.filled ? 'ok' : 'err');
+          }}>Fill spots from my emoji names</Button>
+        )}
+      </div>
 
       <details className="howto" open={Object.values(icons).some(Boolean)}>
       <summary>Swap the app's emojis (🐉 ☠️ 🗺️ …) for yours</summary>

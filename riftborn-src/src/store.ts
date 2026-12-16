@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { DEFAULT_SETTINGS, fixDraft, type Draft, type PostType, type Settings } from './posts';
+import { DEFAULT_SETTINGS, autoFill, fixDraft, type Draft, type PostType, type Settings } from './posts';
 
 // Everything lives on this device only: settings (with the webhook links) and history in localStorage,
 // the draft's photos in IndexedDB so they survive the app being closed.
@@ -59,7 +59,8 @@ interface State {
   say(text: string, kind?: 'ok' | 'err', link?: string): void;
 }
 
-const settings0 = { ...DEFAULT_SETTINGS, ...read<Partial<Settings>>(K.settings, {}) };
+// Emojis added before spots were filled automatically: fill the empty spots from their names.
+const settings0 = autoFill({ ...DEFAULT_SETTINGS, ...read<Partial<Settings>>(K.settings, {}) }).settings;
 const draft0 = fixDraft(read<Partial<Draft>>(K.draft, {}), settings0);
 
 export const useStore = create<State>((set, get) => ({
