@@ -57,6 +57,18 @@ ask for its code/hosting first.
   open in Discord, delete, post again), `Setup.tsx` (channels + test, default channel per type, game/bot look, role ping,
   setup code), `App.tsx`, `ui.tsx`, `styles.css`. Icons: `tools/make-icons.py`.
 
+## 🛡️ Server tab (17 Dec 2026): manage the Discord server through the user's bot
+User made a Discord bot (Developer Portal, Server Members Intent on, invited with Manage Roles / Manage Events / Send
+Messages…) and chose the **Cloudflare Worker** route: `riftborn-src/public/worker.js` (published at `/riftshop/worker.js`,
+the app's "Copy Worker code" button copies it). The Worker holds `BOT_TOKEN`; the app sends `x-app-key` = `APP_KEY`
+(made in the app, `newAppKey`). The Worker only forwards whitelisted Discord routes (`ALLOWED`: roles CRUD, member
+search/get, add/remove member role, channels list, post message, scheduled events list/create/delete, @me, @me/guilds)
+and handles `/interactions` (Ed25519-verified with `PUBLIC_KEY`; role buttons `custom_id` `rb_role:<id>` toggle the role,
+ephemeral reply). App: `src/bot.ts` (client + `manageable`, `topPosition`, `rolePickerMessage`, `eventBody`), `src/Server.tsx`
+(Connect steps, Roles, Members, Role buttons, Events). Settings `botUrl`, `botKey`, `guildId`, `guildName`.
+Tests: `tests/worker.test.ts` (Worker in Node with fake Discord and real Ed25519 signatures), `tests/bot.test.ts`;
+smoke runs the tab against a fake Worker. Not yet tried against the real Cloudflare/Discord.
+
 ## Tests
 `npx vitest run` (`tests/discord.test.ts`: webhook parsing, every post type, pings, gallery, forum, plain, limits, setup
 code, multipart, 429 retry, errors, delete). Browser: `npx vite preview --port 4174`, then

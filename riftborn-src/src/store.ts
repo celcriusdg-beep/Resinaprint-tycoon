@@ -41,7 +41,7 @@ export interface Sent {
 
 export interface DraftPhoto { id: string; name: string; blob: Blob; url: string }
 
-export type Tab = 'post' | 'sent' | 'setup';
+export type Tab = 'post' | 'sent' | 'server' | 'setup';
 
 interface State {
   tab: Tab;

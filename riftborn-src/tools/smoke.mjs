@@ -333,6 +333,110 @@ await wait(1200);
 const wf = posts[before5]?.payload?.embeds?.[0]?.fields?.find((f) => f.name.includes('Weakness'));
 check('weakness sent with element emojis (your rb_fire, default ice)', !!wf && wf.value === '❄️ Ice  <:rb_fire:300000000000000005> Fire', JSON.stringify(wf));
 
+// Server tab against a fake Worker
+const G = '900000000000000001';
+const srv = { calls: [], roles: [
+  { id: G, name: '@everyone', color: 0, hoist: false, position: 0, managed: false, mentionable: false },
+  { id: '910', name: 'Hunters', color: 0x3b82f6, hoist: true, position: 1, managed: false, mentionable: true },
+  { id: '911', name: 'Beta Tester', color: 0x10b981, hoist: false, position: 2, managed: false, mentionable: false },
+  { id: '912', name: 'Riftborn Bot', color: 0, hoist: false, position: 3, managed: true, mentionable: false },
+  { id: '913', name: 'Admin', color: 0xef4444, hoist: true, position: 4, managed: false, mentionable: false },
+] };
+await ctx.route('https://rb.test.workers.dev/**', async (route) => {
+  const r = route.request();
+  const u = new URL(r.url());
+  const path = u.pathname.replace(/^\/api/, '');
+  const body = r.postData() ? JSON.parse(r.postData()) : undefined;
+  srv.calls.push({ method: r.method(), path, search: u.search, body, key: r.headers()['x-app-key'] });
+  const ok = (b, st = 200) => route.fulfill({ status: st, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: b === undefined ? '' : JSON.stringify(b) });
+  if (path === '/users/@me') return ok({ id: '999', username: 'riftbornbot', global_name: 'Riftborn Bot' });
+  if (path === '/users/@me/guilds') return ok([{ id: G, name: 'Riftborn Hunters' }]);
+  if (path === `/guilds/${G}/members/999`) return ok({ user: { id: '999', username: 'riftbornbot' }, roles: ['912'] });
+  if (path === `/guilds/${G}/roles` && r.method() === 'GET') return ok(srv.roles);
+  if (path === `/guilds/${G}/roles` && r.method() === 'POST') { const nr = { id: '920', position: 1, managed: false, ...body }; srv.roles.push(nr); return ok(nr); }
+  if (path.startsWith(`/guilds/${G}/roles/`) && r.method() === 'PATCH') { const x = srv.roles.find((q) => path.endsWith(q.id)); Object.assign(x, body); return ok(x); }
+  if (path === `/guilds/${G}/members/search`) return ok([{ user: { id: '501', username: 'mia', global_name: 'Mia' }, nick: null, roles: ['910'] }]);
+  if (path.startsWith(`/guilds/${G}/members/501/roles/`)) return ok(undefined, 204);
+  if (path === `/guilds/${G}/channels`) return ok([{ id: '700', name: 'roles', type: 0, position: 2 }, { id: '701', name: 'voice', type: 2, position: 3 }, { id: '702', name: 'updates', type: 0, position: 1 }]);
+  if (path === '/channels/700/messages' || path === '/channels/702/messages') return ok({ id: '800', channel_id: '702' });
+  if (path === `/guilds/${G}/scheduled-events` && r.method() === 'GET') return ok([]);
+  if (path === `/guilds/${G}/scheduled-events` && r.method() === 'POST') return ok({ id: '600', ...body });
+  return ok({ message: 'unexpected ' + path }, 404);
+});
+await click('Server', '.tabs button');
+await wait(300);
+check('server tab asks to connect', await page.evaluate(() => document.body.textContent.includes('Make the Worker')));
+await click('Make my app key');
+await wait(200);
+const appKey = await page.evaluate(() => document.querySelector('.keybox code')?.textContent ?? '');
+check('app key made', appKey.length === 32, appKey);
+await page.fill('input[placeholder="https://riftborn.yourname.workers.dev"]', 'https://rb.test.workers.dev');
+await shot('16-server-connect');
+await click('Connect');
+await page.waitForFunction(() => document.querySelector('.server-head'), null, { timeout: 10000 });
+await wait(600);
+check('connected to the only server', await page.evaluate(() => document.querySelector('.server-head').textContent.includes('Riftborn Hunters')) && srv.calls.every((x) => x.key === appKey));
+check('roles listed, locked above the bot', await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('.role-row')];
+  const locked = rows.filter((r) => r.classList.contains('locked')).map((r) => r.querySelector('.role-name').textContent);
+  return rows.length === 4 && locked.includes('Admin') && locked.includes('Riftborn Bot') && !locked.includes('Hunters');
+}));
+await shot('17-server-roles');
+await page.evaluate(() => [...document.querySelectorAll('.role-row')].find((r) => r.textContent.includes('Beta Tester')).click());
+await wait(300);
+await page.evaluate(() => document.querySelector('.modal .swatch[title="Ember"]').click());
+await page.evaluate(() => [...document.querySelectorAll('.modal-foot .btn')].find((b) => b.textContent === 'Save').click());
+await wait(600);
+const patch = srv.calls.find((x) => x.method === 'PATCH');
+check('role edited', !!patch && patch.path === `/guilds/${G}/roles/911` && patch.body.color === 0xf97316 && patch.body.name === 'Beta Tester', JSON.stringify(patch));
+await click('New role');
+await wait(300);
+await page.locator('.modal input[type=text]').first().fill('Hunter Rank 5');
+await page.evaluate(() => [...document.querySelectorAll('.modal-foot .btn')].find((b) => b.textContent === 'Create role').click());
+await wait(600);
+const post = srv.calls.find((x) => x.method === 'POST' && x.path.endsWith('/roles'));
+check('role created', !!post && post.body.name === 'Hunter Rank 5', JSON.stringify(post?.body));
+// Members
+await click('Members', '.seg button');
+await wait(400);
+await page.fill('input[placeholder="Name or username"]', 'mia');
+await click('Search');
+await wait(500);
+await page.click('.member-row');
+await wait(400);
+check('member roles shown (Hunters on)', await page.evaluate(() => [...document.querySelectorAll('.modal .role-chip.on')].map((b) => b.textContent).join() === '✓ Hunters'));
+await page.evaluate(() => [...document.querySelectorAll('.modal .role-chip')].find((b) => b.textContent.includes('Beta Tester')).click());
+await wait(500);
+const put = srv.calls.find((x) => x.method === 'PUT');
+check('gave a role', !!put && put.path === `/guilds/${G}/members/501/roles/911`, JSON.stringify(put));
+await shot('18-server-member');
+await page.evaluate(() => document.querySelector('.modal .x').click());
+// Role buttons
+await click('Role buttons', '.seg button');
+await wait(500);
+check('only text channels, in order', await page.evaluate(() => [...document.querySelectorAll('.card select option')].map((o) => o.textContent).join() === '#updates,#roles'));
+await page.evaluate(() => ['Hunters', 'Beta Tester'].forEach((n) => [...document.querySelectorAll('.role-chip')].find((b) => b.textContent.includes(n)).click()));
+await wait(200);
+await page.locator('input[placeholder="🔥 or <:name:id>"]').first().fill('🏹');
+await click('Post role buttons');
+await wait(600);
+const rb = srv.calls.find((x) => x.method === 'POST' && x.path.startsWith('/channels/'));
+check('role buttons posted', !!rb && rb.path === '/channels/702/messages' && rb.body.components[0].components.length === 2 && rb.body.components[0].components[0].custom_id === 'rb_role:910' && rb.body.components[0].components[0].emoji.name === '🏹', JSON.stringify(rb?.body?.components));
+await shot('19-server-buttons');
+// Events
+await click('Events', '.seg button');
+await wait(400);
+await page.locator('.card input[type=text]').first().fill('Double XP weekend');
+const future = new Date(Date.now() + 3 * 86400000);
+const local = new Date(future.getTime() - future.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+await page.locator('input[type=datetime-local]').first().fill(local);
+await click('Create event');
+await wait(600);
+const ev = srv.calls.find((x) => x.method === 'POST' && x.path.endsWith('/scheduled-events'));
+check('event created', !!ev && ev.body.name === 'Double XP weekend' && ev.body.entity_type === 3 && !!ev.body.scheduled_end_time, JSON.stringify(ev?.body));
+await shot('20-server-events');
+check('no sideways scroll on server tab', await page.evaluate(() => document.querySelector('.content').scrollWidth <= document.querySelector('.content').clientWidth));
+
 check('no console errors', errors.length === 0, errors.join(' | '));
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 await browser.close();

@@ -2,11 +2,13 @@ import { useEffect } from 'react';
 import { Compose } from './Compose';
 import { Sent } from './Sent';
 import { Setup } from './Setup';
+import { ServerTab } from './Server';
 import { loadPhotos, useStore, type Tab } from './store';
 
 const TABS: { id: Tab; icon: string; label: string }[] = [
   { id: 'post', icon: '✍️', label: 'Post' },
   { id: 'sent', icon: '🕘', label: 'Sent' },
+  { id: 'server', icon: '🛡️', label: 'Server' },
   { id: 'setup', icon: '⚙️', label: 'Setup' },
 ];
 
@@ -26,6 +28,7 @@ export function App() {
       <main className="content">
         {tab === 'post' && <Compose />}
         {tab === 'sent' && <Sent />}
+        {tab === 'server' && <ServerTab />}
         {tab === 'setup' && <Setup />}
       </main>
       {toast && (

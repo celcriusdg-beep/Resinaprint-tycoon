@@ -147,6 +147,11 @@ export interface Settings {
   emojis: CustomEmoji[];
   /** Emoji used for each icon slot (see ICONS): a custom emoji code or a normal emoji. Empty = default. */
   icons: Partial<Record<string, string>>;
+  /** Server tab: your Cloudflare Worker link and the app key it checks (the bot token stays in the Worker). */
+  botUrl: string;
+  botKey: string;
+  guildId: string;
+  guildName: string;
 }
 
 /** Every emoji the app puts in posts, which you can swap for your own server emojis. */
@@ -253,6 +258,10 @@ export const DEFAULT_SETTINGS: Settings = {
   defaults: {},
   emojis: [],
   icons: {},
+  botUrl: '',
+  botKey: '',
+  guildId: '',
+  guildName: '',
 };
 
 export interface Draft {
