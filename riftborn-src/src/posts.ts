@@ -167,8 +167,6 @@ export const ICONS: { key: string; label: string; def: string; pack: string }[] 
   { key: 'star', label: 'Threat star', def: '★', pack: 'rb_star' },
   { key: 'starhard', label: 'Threat star (harder monster)', def: '🔥', pack: 'rb_star_hard' },
   { key: 'starempty', label: 'Threat star (empty)', def: '☆', pack: 'rb_star_empty' },
-  { key: 'habitat', label: 'Monster: Habitat', def: '🗺️', pack: 'rb_habitat' },
-  { key: 'weakness', label: 'Monster: Weakness', def: '🎯', pack: 'rb_weakness' },
   { key: 'fire', label: 'Element: Fire', def: '🔥', pack: 'rb_fire' },
   { key: 'water', label: 'Element: Water', def: '💧', pack: 'rb_water' },
   { key: 'thunder', label: 'Element: Thunder', def: '⚡', pack: 'rb_thunder' },
@@ -353,10 +351,11 @@ function parts(d: Draft, s?: Settings): Parts {
       return { title: `${i('event')} ${v('title')}`, description: v('body'), fields };
     case 'monster':
       fields.push({ name: `${i('threat')} Threat${v('hard') ? ' — Hard' : ''}`, value: threatBar(threatLevel(v('threat')), !!v('hard'), s) });
-      if (v('habitat')) fields.push({ name: `${i('habitat')} Habitat`, value: v('habitat'), inline: true });
+      // No emoji on Habitat and Weakness: the element emojis are enough (user's call).
+      if (v('habitat')) fields.push({ name: 'Habitat', value: v('habitat'), inline: true });
       {
         const weak = [pickedElements(v('elements')).map((e) => `${i(e)} ${ELEMENT_NAME[e]}`).join('  '), v('weakness')].filter(Boolean).join('\n');
-        if (weak) fields.push({ name: `${i('weakness')} Weakness`, value: weak, inline: true });
+        if (weak) fields.push({ name: 'Weakness', value: weak, inline: true });
       }
       if (v('drops')) fields.push({ name: `${i('drops')} Drops`, value: v('drops'), inline: true });
       return { title: `${i('monster')} New monster: ${v('name')}${v('epithet') ? ` — ${v('epithet')}` : ''}`, description: v('body'), fields };

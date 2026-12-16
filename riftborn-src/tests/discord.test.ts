@@ -68,7 +68,7 @@ describe('posts', () => {
     const d: Draft = { ...newDraft('monster', settings), channelId: 'a', values: { name: 'Glaciarch', epithet: 'The Frozen Tyrant', threat: '9', weakness: 'Fire' } };
     const e = buildPost(d, settings, []).payload.embeds![0];
     expect(e.title).toBe('🐉 New monster: Glaciarch — The Frozen Tyrant');
-    expect(e.fields!.map((x) => x.name)).toEqual(['☠️ Threat', '🎯 Weakness', '▶️ Play']);
+    expect(e.fields!.map((x) => x.name)).toEqual(['☠️ Threat', 'Weakness', '▶️ Play']);
   });
 
   it('pings only who you chose', () => {

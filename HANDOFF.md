@@ -49,7 +49,7 @@ ask for its code/hosting first.
   pasted Discord message of emoji codes (`parseAll`) and fills matching spots. Gemini prompts for the full set:
   `riftborn-src/EMOJI_PROMPTS.md` (the user makes the art with Gemini; nothing generated here).
 - Weakness picker (17 Dec 2026): monster field `elements` (kind 'elements', CSV like "ice,fire", order = tap order) shown
-  as element buttons; icon spots fire/water/thunder/ice/dragon (rb_fire… with aliases); the Weakness field lists
+  as element buttons; icon spots fire/water/thunder/ice/dragon (rb_fire… with aliases); the Weakness field (no heading emoji, like Habitat) lists
   "<emoji> Name" for each, then the optional free-text "weak spots / other" (`weakness`). `ELEMENTS`, `pickedElements`.
 - `images.ts`: shrink photos on the phone (≤ 2048 px JPEG, quality down to ~0.6, then 1600 px) to ~900 KB; GIFs and
   small images untouched. `store.ts`: zustand; settings/draft/history in localStorage, draft photos in IndexedDB.

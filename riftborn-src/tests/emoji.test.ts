@@ -42,7 +42,8 @@ describe('posting with server emojis', () => {
     // Field heading with a server emoji: the emoji moves into the value.
     expect(e.fields![0]).toEqual({ name: 'Threat', value: `${SKULL} ★☆☆☆☆☆☆☆☆☆ 1/10` });
     // Normal emojis stay in headings.
-    expect(e.fields![1].name).toBe('🗺️ Habitat');
+    // Habitat and Weakness have no emoji.
+    expect(e.fields![1].name).toBe('Habitat');
     expect(checkMessage(payload, files)).toEqual([]);
     // Forum thread names can't show custom emojis.
     expect(payload.thread_name).toBe('New monster: XENAKO — The awakened star');
@@ -176,7 +177,7 @@ describe('weakness picker', () => {
     const s: Settings = { ...DEFAULT_SETTINGS, channels: settings.channels, icons: { fire: '<:rb_fire:500000000000000001>', weakness: '<:rb_weakness:500000000000000002>' } };
     const f = weakField(base({ elements: 'fire,thunder' }), s)!;
     expect(f.name).toBe('Weakness');
-    expect(f.value).toBe('<:rb_weakness:500000000000000002> <:rb_fire:500000000000000001> Fire  ⚡ Thunder');
+    expect(f.value).toBe('<:rb_fire:500000000000000001> Fire  ⚡ Thunder');
     expect(slotFor('rb_fire')).toBe('fire');
     expect(slotFor('rb_lightning')).toBe('thunder');
   });

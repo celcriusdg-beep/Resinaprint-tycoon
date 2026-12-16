@@ -100,16 +100,6 @@ Same style. A small cute beetle bug, dark red shell, with a big bold green check
 
 ## Monster details
 
-**`rb_habitat`** — habitat
-```
-Same style. An old map scroll with a little mountain range and a red location pin standing on it.
-```
-
-**`rb_weakness`** — weakness
-```
-Same style. A red-and-white crosshair target with an arrow stuck in the bullseye.
-```
-
 **`rb_drops`** — drops
 ```
 Same style. A glowing monster crystal shard, faceted, violet fading to cyan, with a small sparkle.
