@@ -6,7 +6,9 @@ import { md } from './Preview';
 import { EmojiView } from './Setup';
 import { DiscordPreview } from './Preview';
 import { uid, useStore, type DraftPhoto } from './store';
-import { Button, Card, Label, Modal, Seg } from './ui';
+import { Button, Card, Label, Modal, Seg, Toggle } from './ui';
+import { Eye, ImagePlus, LoaderCircle, Palette, PictureInPicture2, RotateCcw, Send, SlidersHorizontal, Star, TriangleAlert, X } from 'lucide-react';
+import { IC, TYPE_ICON } from './icons';
 import { RichInput } from './Editor';
 
 const MAX_PHOTOS = 10;
@@ -105,10 +107,12 @@ export function Compose() {
   if (!settings.channels.length) {
     return (
       <div className="screen">
-        <Card title="👋 Connect a Discord channel first">
+        <div className="empty">
+          <Send size={28} strokeWidth={1.5} />
+          <b>Connect a Discord channel first</b>
           <p className="muted">Paste a channel's webhook link in Setup — it takes a minute. After that, everything you write here goes straight to that channel.</p>
-          <Button kind="primary" wide onClick={() => useStore.getState().setTab('setup')}>Go to Setup</Button>
-        </Card>
+          <Button kind="primary" onClick={() => useStore.getState().setTab('setup')}>Go to Setup</Button>
+        </div>
       </div>
     );
   }
@@ -117,43 +121,48 @@ export function Compose() {
     <div className="screen">
       <div className="types" role="tablist">
         {POST_TYPES.map((t) => (
-          <button key={t.id} role="tab" aria-selected={t.id === draft.type} className={`type${t.id === draft.type ? ' on' : ''}`} style={{ ['--tc' as string]: `#${t.color.toString(16).padStart(6, '0')}` }} onClick={() => pickType(t.id)}>
-            <span className="type-icon">{t.icon}</span>
-            <b>{t.name}</b>
-          </button>
+          (() => {
+            const Icon = TYPE_ICON[t.id];
+            return (
+              <button key={t.id} role="tab" aria-selected={t.id === draft.type} className={`type${t.id === draft.type ? ' on' : ''}`} style={{ ['--tc' as string]: `#${t.color.toString(16).padStart(6, '0')}` }} onClick={() => pickType(t.id)}>
+                <span className="type-icon"><Icon {...IC} size={20} /></span>
+                <b>{t.name}</b>
+              </button>
+            );
+          })()
         ))}
       </div>
-      <p className="muted small type-blurb">{type.icon} {type.blurb}</p>
+      <p className="muted small type-blurb">{type.blurb}</p>
 
       <Card>
         {type.fields.map((f) => <FieldInput key={`${draft.type}-${f.key}`} def={f} value={draft.values[f.key] ?? ''} onChange={(v) => set(f.key, v)} />)}
       </Card>
 
-      {poll ? <p className="muted small">Polls can't have photos or a card — Discord shows the poll itself. Voting results stay up after it closes.</p> : (
-      <Card title={`📷 Photos${photos.length ? ` (${photos.length}/${MAX_PHOTOS})` : ''}`} right={photos.length ? <span className="muted small">{(bytes / 1024 / 1024).toFixed(1)} MB</span> : undefined}>
+      {poll ? <p className="muted small note">Polls can't have photos or a card — Discord shows the poll itself. Voting results stay up after it closes.</p> : (
+      <Card icon={ImagePlus} title={`Photos${photos.length ? ` · ${photos.length}/${MAX_PHOTOS}` : ''}`} right={photos.length ? <span className="muted small">{(bytes / 1024 / 1024).toFixed(1)} MB</span> : undefined}>
         <div className="photos">
           {photos.map((p) => (
             <div key={p.id} className={`photo${p.id === mainId ? ' main' : ''}${p.id === cornerId ? ' corner' : ''}${draft.spoiler ? ' spoiler' : ''}`}>
               <img src={p.url} alt="" />
-              {p.id === mainId ? <span className="badge">Main</span> : p.id === cornerId ? <span className="badge corner">Corner</span> : <button className="star" onClick={() => makeMain(p.id)} aria-label="Make main photo">★</button>}
-              {draft.style === 'embed' && <button className="cornerbtn" onClick={() => toggleCorner(p.id)} aria-label="Show small in the corner" title="Show small in the card's corner">◳</button>}
-              <button className="rm" onClick={() => removePhoto(p.id)} aria-label="Remove photo">✕</button>
+              {p.id === mainId ? <span className="badge">Main</span> : p.id === cornerId ? <span className="badge corner">Corner</span> : <button className="star" onClick={() => makeMain(p.id)} aria-label="Make main photo"><Star size={14} strokeWidth={2} /></button>}
+              {draft.style === 'embed' && <button className="cornerbtn" onClick={() => toggleCorner(p.id)} aria-label="Show small in the corner" title="Show small in the card's corner"><PictureInPicture2 size={14} strokeWidth={2} /></button>}
+              <button className="rm" onClick={() => removePhoto(p.id)} aria-label="Remove photo"><X size={14} strokeWidth={2.25} /></button>
             </div>
           ))}
           {photos.length < MAX_PHOTOS && (
             <button className="photo add" onClick={() => fileRef.current?.click()} disabled={adding}>
-              <span>{adding ? '⏳' : '＋'}</span>
+              {adding ? <LoaderCircle className="spin" size={22} strokeWidth={1.75} /> : <ImagePlus size={22} strokeWidth={1.75} />}
               <small>{adding ? 'Adding…' : 'Add photos'}</small>
             </button>
           )}
         </div>
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => addFiles(e.target.files)} />
-        {photos.length > 0 && draft.style === 'embed' && <p className="hint">★ = big picture · ◳ = small picture in the card's corner (great for a monster icon or logo).</p>}
+        {photos.length > 0 && draft.style === 'embed' && <p className="hint">Star makes a photo the big picture; the corner button shows it small in the card's top corner (great for a monster icon or logo).</p>}
         {photos.length > 1 && !settings.gameLink && draft.style === 'embed' && <p className="hint">Tip: add your Roblox game link in Setup and the first 4 photos show together as a gallery.</p>}
       </Card>
       )}
 
-      <Card title="📨 Where and how">
+      <Card icon={Send} title="Delivery">
         <Label text="Channel" hint={channel?.forum ? 'Forum channel: this post starts a new thread named after the title.' : undefined}>
           <select value={channel?.id} onChange={(e) => setDraft((d) => ({ ...d, channelId: e.target.value }))}>
             {settings.channels.map((c) => <option key={c.id} value={c.id}>#{c.name}{c.forum ? ' (forum)' : ''}</option>)}
@@ -171,29 +180,29 @@ export function Compose() {
         {!poll && (
           <div className="field">
             <span className="field-label">Look</span>
-            <Seg value={draft.style} onPick={(v) => setDraft((d) => ({ ...d, style: v }))} options={[{ id: 'embed', label: '🪪 Card' }, { id: 'plain', label: '💬 Plain text' }]} />
+            <Seg value={draft.style} onPick={(v) => setDraft((d) => ({ ...d, style: v }))} options={[{ id: 'embed', label: 'Card' }, { id: 'plain', label: 'Plain text' }]} />
           </div>
         )}
         {settings.gameLink && !poll && (
-          <label className="check"><input type="checkbox" checked={draft.play} onChange={(e) => setDraft((d) => ({ ...d, play: e.target.checked }))} /> Add “▶️ Play on Roblox” link</label>
+          <Toggle checked={draft.play} onChange={(v) => setDraft((d) => ({ ...d, play: v }))}>Add “Play on Roblox” link</Toggle>
         )}
       </Card>
 
       <details className="card more" open={draft.silent || draft.spoiler || draft.color !== null || !!draft.footer}>
-        <summary><h2>✨ More options</h2></summary>
+        <summary><h2><SlidersHorizontal {...IC} size={16} />More options</h2></summary>
         <div className="more-body">
         {!poll && draft.style === 'embed' && (
           <div className="field">
             <span className="field-label">Card colour</span>
             <div className="swatches">
-              <button type="button" className={`swatch auto${draft.color === null ? ' on' : ''}`} style={{ background: typeColor }} onClick={() => setDraft((d) => ({ ...d, color: null }))} aria-label="Post type colour">{type.icon}</button>
+              <button type="button" className={`swatch auto${draft.color === null ? ' on' : ''}`} style={{ background: typeColor }} onClick={() => setDraft((d) => ({ ...d, color: null }))} aria-label="Post type colour" title="Post type colour">{(() => { const I = TYPE_ICON[draft.type]; return <I size={15} strokeWidth={2.25} />; })()}</button>
               {COLORS.map(([c, name]) => {
                 const hex = `#${c.toString(16).padStart(6, '0')}`;
                 return <button type="button" key={c} className={`swatch${draft.color === c ? ' on' : ''}`} style={{ background: hex }} onClick={() => setDraft((d) => ({ ...d, color: c }))} aria-label={name} title={name} />;
               })}
               <label className="swatch custom" title="Any colour">
                 <input type="color" value={draft.color !== null ? `#${draft.color.toString(16).padStart(6, '0')}` : typeColor} onChange={(e) => setDraft((d) => ({ ...d, color: parseInt(e.target.value.slice(1), 16) }))} />
-                🎨
+                <Palette size={16} strokeWidth={2} />
               </label>
             </div>
           </div>
@@ -203,18 +212,18 @@ export function Compose() {
             <RichInput value={draft.footer} placeholder={settings.gameName || 'Riftborn'} onChange={(v) => setDraft((d) => ({ ...d, footer: v }))} />
           </Label>
         )}
-        <label className="check"><input type="checkbox" checked={draft.silent} onChange={(e) => setDraft((d) => ({ ...d, silent: e.target.checked }))} /> 🔕 Silent — no notification sound or push</label>
-        {!poll && <label className="check"><input type="checkbox" checked={draft.spoiler} onChange={(e) => setDraft((d) => ({ ...d, spoiler: e.target.checked }))} /> 🙈 Spoiler photos — blurred until people tap them</label>}
+        <Toggle checked={draft.silent} onChange={(v) => setDraft((d) => ({ ...d, silent: v }))} hint="No notification sound or push.">Silent post</Toggle>
+        {!poll && <Toggle checked={draft.spoiler} onChange={(v) => setDraft((d) => ({ ...d, spoiler: v }))} hint="Blurred until people tap them.">Spoiler photos</Toggle>}
         <p className="hint">Formatting: select text and use the bar above each box. <b>𝒜a</b> gives special letters (also in titles). Server emojis: type <code>{'<:name:id>'}</code> (get it by sending <code>{'\\:emoji:'}</code> in Discord).</p>
         </div>
       </details>
 
-      {problems.length > 0 && <div className="problems">{problems.map((p) => <span key={p}>⚠️ {p}</span>)}</div>}
+      {problems.length > 0 && <div className="problems">{problems.map((p) => <span key={p}><TriangleAlert size={15} strokeWidth={2} />{p}</span>)}</div>}
 
       <div className="send-bar">
-        <Button kind="ghost" onClick={clear}>Clear</Button>
-        <Button onClick={() => setPreview(true)}>👁 Preview</Button>
-        <Button kind="primary" disabled={!!problems.length || sending} onClick={post}>{sending ? 'Sending…' : `Send to #${channel?.name}`}</Button>
+        <button type="button" className="btn ghost icon-only" onClick={clear} aria-label="Clear the post" title="Clear the post"><RotateCcw size={18} strokeWidth={2} /></button>
+        <Button icon={Eye} onClick={() => setPreview(true)}>Preview</Button>
+        <Button kind="primary" icon={Send} disabled={!!problems.length || sending} onClick={post}>{sending ? 'Sending…' : `Send to #${channel?.name}`}</Button>
       </div>
 
       {preview && (
@@ -222,7 +231,7 @@ export function Compose() {
           <Button kind="primary" wide disabled={!!problems.length || sending} onClick={post}>{sending ? 'Sending…' : problems.length ? 'Fix the warnings first' : `Send to #${channel?.name}`}</Button>
         }>
           <DiscordPreview payload={built.payload} photos={built.files.map((f, i) => ({ name: f.name, url: photos[i]?.url }))} roleName={settings.roleName} />
-          {problems.length > 0 && <div className="problems">{problems.map((p) => <span key={p}>⚠️ {p}</span>)}</div>}
+          {problems.length > 0 && <div className="problems">{problems.map((p) => <span key={p}><TriangleAlert size={15} strokeWidth={2} />{p}</span>)}</div>}
         </Modal>
       )}
     </div>
@@ -258,7 +267,7 @@ function FieldInput({ def, value, onChange }: { def: FieldDef; value: string; on
     case 'elements':
       return <ElementPicker label={label} hint={def.hint} value={value} onChange={onChange} />;
     case 'toggle':
-      return <label className="check"><input type="checkbox" checked={value === '1'} onChange={(e) => onChange(e.target.checked ? '1' : '')} /> {def.label}</label>;
+      return <Toggle checked={value === '1'} onChange={(v) => onChange(v ? '1' : '')}>{def.label}</Toggle>;
     default:
       return (
         <Label text={label} hint={def.hint}>

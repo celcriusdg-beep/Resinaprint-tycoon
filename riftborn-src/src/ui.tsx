@@ -1,20 +1,29 @@
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { X, type LucideIcon } from 'lucide-react';
+import { IC } from './icons';
 
-export function Button({ children, onClick, kind = 'default', disabled, small, wide, type = 'button' }: {
-  children: ReactNode; onClick?: () => void; kind?: 'default' | 'primary' | 'danger' | 'ghost'; disabled?: boolean; small?: boolean; wide?: boolean; type?: 'button' | 'submit';
+export function Button({ children, onClick, kind = 'default', disabled, small, wide, type = 'button', icon: Icon }: {
+  children?: ReactNode; onClick?: () => void; kind?: 'default' | 'primary' | 'danger' | 'ghost'; disabled?: boolean; small?: boolean; wide?: boolean; type?: 'button' | 'submit'; icon?: LucideIcon;
 }) {
   return (
     <button type={type} className={`btn ${kind}${small ? ' small' : ''}${wide ? ' wide' : ''}`} disabled={disabled} onClick={onClick}>
+      {Icon && <Icon size={small ? 15 : 17} strokeWidth={2} aria-hidden />}
       {children}
     </button>
   );
 }
 
-export function Card({ title, right, children, className }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
+/** A grouped section with an optional small icon and title. */
+export function Card({ title, right, children, className, icon: Icon }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; icon?: LucideIcon }) {
   return (
     <section className={`card${className ? ' ' + className : ''}`}>
-      {(title || right) && <div className="card-head"><h2>{title}</h2>{right}</div>}
+      {(title || right) && (
+        <div className="card-head">
+          <h2>{Icon && <Icon {...IC} size={16} aria-hidden />}{title}</h2>
+          {right}
+        </div>
+      )}
       {children}
     </section>
   );
@@ -29,7 +38,8 @@ export function Modal({ title, onClose, children, footer }: { title: ReactNode; 
   return createPortal(
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-        <div className="modal-head"><b>{title}</b><button className="x" onClick={onClose} aria-label="Close">✕</button></div>
+        <div className="grabber" aria-hidden />
+        <div className="modal-head"><b>{title}</b><button className="x" onClick={onClose} aria-label="Close"><X size={18} strokeWidth={2} /></button></div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
@@ -38,10 +48,11 @@ export function Modal({ title, onClose, children, footer }: { title: ReactNode; 
   );
 }
 
+/** Segmented control. */
 export function Seg<T extends string>({ value, options, onPick }: { value: T; options: { id: T; label: ReactNode }[]; onPick: (v: T) => void }) {
   return (
-    <div className="seg">
-      {options.map((o) => <button type="button" key={o.id} className={o.id === value ? 'on' : ''} onClick={() => onPick(o.id)}>{o.label}</button>)}
+    <div className="seg" role="tablist">
+      {options.map((o) => <button type="button" role="tab" aria-selected={o.id === value} key={o.id} className={o.id === value ? 'on' : ''} onClick={() => onPick(o.id)}>{o.label}</button>)}
     </div>
   );
 }
@@ -52,6 +63,16 @@ export function Label({ text, hint, children, count }: { text: ReactNode; hint?:
       <span className="field-label">{text}{count && <i className={count[0] > count[1] ? 'over' : ''}>{count[0]}/{count[1]}</i>}</span>
       {children}
       {hint && <span className="hint">{hint}</span>}
+    </label>
+  );
+}
+
+/** A labelled on/off switch. */
+export function Toggle({ checked, onChange, children, hint }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; hint?: ReactNode }) {
+  return (
+    <label className="check">
+      <span className="check-text">{children}{hint && <span className="hint">{hint}</span>}</span>
+      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }

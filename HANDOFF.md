@@ -69,6 +69,12 @@ ephemeral reply). App: `src/bot.ts` (client + `manageable`, `topPosition`, `role
 Tests: `tests/worker.test.ts` (Worker in Node with fake Discord and real Ed25519 signatures), `tests/bot.test.ts`;
 smoke runs the tab against a fake Worker. Not yet tried against the real Cloudflare/Discord.
 
+## Look (studio dark, Dec 2026)
+- Dark only. Colour tokens sit at the top of `src/styles.css` (`--bg`, `--surface*`, `--line*`, `--text*`, `--accent` violet `#8b5cf6`, `--good/--bad/--warn`). Change the theme there.
+- Interface icons come from `lucide-react` (pinned to 1.80.0). Post-type icons are in `src/icons.ts` (`TYPE_ICON`). Emojis are only used inside the posts themselves, never in the app's own interface.
+- Shared bits live in `src/ui.tsx`: `Button` (`icon` prop), `Card` (`icon` prop), `Modal` (sheet with a grabber), `Seg` (segmented control), `Toggle` (iOS switch).
+- The header shows a status pill (channel count); each tab has a large page title. The `.dc*` rules in styles.css are the Discord look-alike preview and must stay Discord-coloured.
+
 ## Tests
 `npx vitest run` (`tests/discord.test.ts`: webhook parsing, every post type, pings, gallery, forum, plain, limits, setup
 code, multipart, 429 retry, errors, delete). Browser: `npx vite preview --port 4174`, then

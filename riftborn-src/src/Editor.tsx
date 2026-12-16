@@ -5,6 +5,7 @@ import { md } from './Preview';
 import { emojiCode, emojiUrl } from './emoji';
 import { useStore } from './store';
 import { Button, Modal } from './ui';
+import { Bold, Clock, Code, EyeOff, Heading1, Heading2, Heading3, Italic, Link, List, Quote, Smile, Strikethrough, Underline } from 'lucide-react';
 
 type El = HTMLInputElement | HTMLTextAreaElement;
 
@@ -44,7 +45,7 @@ export function RichInput({ value, onChange, multiline, rows, placeholder, plain
 
   const fancyBtn = (
     <>
-      <B label="😀" title="Your server emojis" cls="emo" onClick={() => setEmojis(true)} />
+      <B label={<Smile size={16} strokeWidth={2} />} title="Your server emojis" cls="emo" onClick={() => setEmojis(true)} />
       <B label={<span className="aa">𝒜a</span>} title="Special letters" cls="fancy" onClick={() => setFonts(true)} />
     </>
   );
@@ -70,20 +71,22 @@ export function RichInput({ value, onChange, multiline, rows, placeholder, plain
       <div className="toolbar">
         {!plain && (
           <>
-            <B label={<b>B</b>} title="Bold" onClick={() => w('**')} />
-            <B label={<i>I</i>} title="Italic" onClick={() => w('*')} />
-            <B label={<u>U</u>} title="Underline" onClick={() => w('__')} />
-            <B label={<s>S</s>} title="Strikethrough" onClick={() => w('~~')} />
-            <B label="▒" title="Spoiler (hidden until tapped)" onClick={() => w('||', '||', 'secret')} />
-            <B label="H1" title="Big header" onClick={() => pre('# ')} />
-            <B label="H2" title="Medium header" onClick={() => pre('## ')} />
-            <B label="H3" title="Small header" onClick={() => pre('### ')} />
-            <B label="-#" title="Small grey text" onClick={() => pre('-# ')} />
-            <B label="❝" title="Quote" onClick={() => pre('> ')} />
-            <B label="•" title="List" onClick={() => pre('- ')} />
-            <B label="</>" title="Code" onClick={() => (selected().includes('\n') ? w('```\n', '\n```', 'code') : w('`', '`', 'code'))} />
-            <B label="🔗" title="Link" onClick={() => setLink(true)} />
-            <B label="🕒" title="Time (shows in everyone's time zone)" onClick={() => setStamp(true)} />
+            <B label={<Bold size={16} strokeWidth={2} />} title="Bold" onClick={() => w('**')} />
+            <B label={<Italic size={16} strokeWidth={2} />} title="Italic" onClick={() => w('*')} />
+            <B label={<Underline size={16} strokeWidth={2} />} title="Underline" onClick={() => w('__')} />
+            <B label={<Strikethrough size={16} strokeWidth={2} />} title="Strikethrough" onClick={() => w('~~')} />
+            <B label={<EyeOff size={16} strokeWidth={2} />} title="Spoiler (hidden until tapped)" onClick={() => w('||', '||', 'secret')} />
+            <span className="tb-sep" />
+            <B label={<Heading1 size={16} strokeWidth={2} />} title="Big header" onClick={() => pre('# ')} />
+            <B label={<Heading2 size={16} strokeWidth={2} />} title="Medium header" onClick={() => pre('## ')} />
+            <B label={<Heading3 size={16} strokeWidth={2} />} title="Small header" onClick={() => pre('### ')} />
+            <B label={<span className="tb-sub">-#</span>} title="Small grey text" onClick={() => pre('-# ')} />
+            <B label={<Quote size={16} strokeWidth={2} />} title="Quote" onClick={() => pre('> ')} />
+            <B label={<List size={16} strokeWidth={2} />} title="List" onClick={() => pre('- ')} />
+            <B label={<Code size={16} strokeWidth={2} />} title="Code" onClick={() => (selected().includes('\n') ? w('```\n', '\n```', 'code') : w('`', '`', 'code'))} />
+            <span className="tb-sep" />
+            <B label={<Link size={16} strokeWidth={2} />} title="Link" onClick={() => setLink(true)} />
+            <B label={<Clock size={16} strokeWidth={2} />} title="Time (shows in everyone's time zone)" onClick={() => setStamp(true)} />
           </>
         )}
         {fancyBtn}
@@ -97,7 +100,7 @@ export function RichInput({ value, onChange, multiline, rows, placeholder, plain
 function FontSheet({ sample, onPick, onClose }: { sample: string; onPick: (fontId: string) => void; onClose: () => void }) {
   const text = toPlain(sample).trim().slice(0, 40) || 'Riftborn Update';
   return (
-    <Modal title="𝒜a Special letters" onClose={onClose}>
+    <Modal title="Special letters" onClose={onClose}>
       <p className="muted small">Select a word first to change just that, or change the whole box. Works in titles too. Discord search and screen readers can't read these well, so keep them for flavour.</p>
       <div className="fonts">
         <button className="font" onClick={() => onPick('plain')}><span className="muted small">Normal letters</span><b>{text}</b></button>
@@ -120,7 +123,7 @@ function StampSheet({ onPick, onClose }: { onPick: (tag: string) => void; onClos
   const d = when ? new Date(when) : null;
   const tag = d && !Number.isNaN(d.getTime()) ? timeTag(d, style) : '';
   return (
-    <Modal title="🕒 Insert a time" onClose={onClose} footer={<Button kind="primary" wide disabled={!tag} onClick={() => onPick(tag)}>Insert</Button>}>
+    <Modal title="Insert a time" onClose={onClose} footer={<Button kind="primary" wide disabled={!tag} onClick={() => onPick(tag)}>Insert</Button>}>
       <p className="muted small">Discord shows it in each reader's own time zone, and a countdown keeps ticking.</p>
       <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
       <div className="fonts">
@@ -140,7 +143,7 @@ function LinkSheet({ label, onPick, onClose }: { label: string; onPick: (text: s
   const [url, setUrl] = useState('https://');
   const ok = /^https?:\/\/\S+\.\S+/.test(url);
   return (
-    <Modal title="🔗 Add a link" onClose={onClose} footer={<Button kind="primary" wide disabled={!ok} onClick={() => onPick(text.trim() ? `[${text.trim()}](${url.trim()})` : url.trim())}>Insert</Button>}>
+    <Modal title="Add a link" onClose={onClose} footer={<Button kind="primary" wide disabled={!ok} onClick={() => onPick(text.trim() ? `[${text.trim()}](${url.trim()})` : url.trim())}>Insert</Button>}>
       <label className="field"><span className="field-label">Text people see</span><input type="text" value={text} placeholder="Play now" onChange={(e) => setText(e.target.value)} /></label>
       <label className="field"><span className="field-label">Link</span><input type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} /></label>
     </Modal>
@@ -150,7 +153,7 @@ function LinkSheet({ label, onPick, onClose }: { label: string; onPick: (text: s
 function EmojiSheet({ onPick, onClose }: { onPick: (code: string) => void; onClose: () => void }) {
   const list = useStore((s) => s.settings.emojis ?? []);
   return (
-    <Modal title="😀 Your server emojis" onClose={onClose}>
+    <Modal title="Your server emojis" onClose={onClose}>
       {!list.length && (
         <>
           <p className="muted">No server emojis added yet. Add them in <b>Setup → Server emojis</b> (paste the emoji's code or link once), then they show up here.</p>

@@ -133,7 +133,7 @@ check('post again loads the text', await page.evaluate(() => document.querySelec
 if (process.env.BIG_PHOTO) {
   await page.setInputFiles('input[type=file]', [{ name: 'IMG_0001.png', mimeType: 'image/png', buffer: readFileSync(process.env.BIG_PHOTO) }]);
   await page.waitForFunction(() => document.querySelectorAll('.photo:not(.add)').length === 1, null, { timeout: 20000 });
-  const mb = await page.evaluate(() => parseFloat([...document.querySelectorAll('.card-head')].find((h) => h.textContent.includes('Photos')).textContent.match(/([\d.]+) MB/)?.[1] ?? '99'));
+  const mb = await page.evaluate(() => parseFloat([...document.querySelectorAll('.card-head')].find((h) => h.textContent.includes('Photos')).querySelector('.muted').textContent.match(/([\d.]+) MB/)?.[1] ?? '99'));
   check('30 MB photo shrunk to about 1 MB or less', mb <= 1.1, `${mb} MB`);
   await page.evaluate(() => document.querySelector('.photo .rm').click());
   await wait(200);
@@ -285,7 +285,7 @@ await click('Setup', '.tabs button');
 await wait(300);
 await page.fill('[placeholder="<:xenako:123456789012345678>"]', '<:rb_star:300000000000000001> <a:rb_star_hard:300000000000000002> <:rb_star_empty:300000000000000003>\n<:rb_fire:300000000000000005>');
 await wait(200);
-check('bulk paste recognised', await page.evaluate(() => document.querySelector('.ok')?.textContent.includes('Found 4 emojis — 4 go straight')));
+check('bulk paste recognised', await page.evaluate(() => [...document.querySelectorAll('.ok')].some((e) => e.textContent.includes('Found 4 emojis — 4 go straight'))));
 await click('Add 4 emojis');
 await wait(300);
 check('stars filled into their spots', await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('riftborn-settings')); return st.icons.star === '<:rb_star:300000000000000001>' && st.icons.starhard === '<a:rb_star_hard:300000000000000002>' && st.icons.starempty === '<:rb_star_empty:300000000000000003>'; }));
@@ -404,7 +404,7 @@ await click('Search');
 await wait(500);
 await page.click('.member-row');
 await wait(400);
-check('member roles shown (Hunters on)', await page.evaluate(() => [...document.querySelectorAll('.modal .role-chip.on')].map((b) => b.textContent).join() === '✓ Hunters'));
+check('member roles shown (Hunters on)', await page.evaluate(() => [...document.querySelectorAll('.modal .role-chip.on')].map((b) => b.textContent).join() === 'Hunters'));
 await page.evaluate(() => [...document.querySelectorAll('.modal .role-chip')].find((b) => b.textContent.includes('Beta Tester')).click());
 await wait(500);
 const put = srv.calls.find((x) => x.method === 'PUT');

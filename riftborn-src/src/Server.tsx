@@ -8,7 +8,8 @@ import { RichInput } from './Editor';
 import { shrink } from './images';
 import { COLORS, parseLocal } from './posts';
 import { useStore } from './store';
-import { Button, Card, Label, Modal, Seg } from './ui';
+import { Button, Card, Label, Modal, Seg, Toggle } from './ui';
+import { CalendarDays, CalendarPlus, Check, ChevronRight, Lock, MousePointerClick, Palette, Plus, Search, Shield, Tags, Trash2, Users } from 'lucide-react';
 
 // The 🛡️ Server tab: manage your Discord server through your bot (via your Cloudflare Worker).
 
@@ -49,10 +50,10 @@ export function ServerTab() {
         <Button small kind="ghost" onClick={() => useStore.getState().setSettings((s) => ({ ...s, guildId: '' }))}>Change</Button>
       </div>
       <Seg value={view} onPick={setView} options={[
-        { id: 'roles', label: '🎭 Roles' },
-        { id: 'members', label: '👥 Members' },
-        { id: 'buttons', label: '🔘 Role buttons' },
-        { id: 'events', label: '📅 Events' },
+        { id: 'roles', label: 'Roles' },
+        { id: 'members', label: 'Members' },
+        { id: 'buttons', label: 'Role buttons' },
+        { id: 'events', label: 'Events' },
       ]} />
       {view === 'roles' && <Roles />}
       {view === 'members' && <Members />}
@@ -99,20 +100,20 @@ function Connect() {
   }
   function pick(g: Guild) {
     update((x) => ({ ...x, guildId: g.id, guildName: g.name }));
-    say(`Connected to ${g.name} ✓`);
+    say(`Connected to ${g.name}`);
   }
 
   return (
     <div className="screen">
-      <Card title="🛡️ Manage your server">
+      <Card icon={Shield} title="Manage your server">
         <p className="muted small">Roles, giving people roles, role buttons and server events — done by your bot. The bot's token stays in a small free Cloudflare Worker that only you control; this app only knows the Worker's link and a key.</p>
         <ol className="steps">
           <li>
-            <b>Make the Worker.</b> On <a href="https://dash.cloudflare.com" target="_blank" rel="noreferrer">dash.cloudflare.com</a> (free account): Workers & Pages → Create → <i>Start with Hello World</i> → Deploy → <b>Edit code</b>. Delete what's there, paste the Worker code, tap <b>Deploy</b>.
+            <p><b>Make the Worker.</b> On <a href="https://dash.cloudflare.com" target="_blank" rel="noreferrer">dash.cloudflare.com</a> (free account): Workers & Pages → Create → <i>Start with Hello World</i> → Deploy → <b>Edit code</b>. Delete what's there, paste the Worker code, tap <b>Deploy</b>.</p>
             <Button small onClick={copyWorker}>Copy Worker code</Button>
           </li>
           <li>
-            <b>Give it the secrets.</b> In the Worker: Settings → Variables and Secrets → Add:
+            <p><b>Give it the secrets.</b> In the Worker: Settings → Variables and Secrets → Add:</p>
             <ul>
               <li><code>BOT_TOKEN</code> (Secret): your bot token (Developer Portal → Bot → Reset Token).</li>
               <li><code>APP_KEY</code> (Secret): this key —
@@ -123,12 +124,12 @@ function Connect() {
             </ul>
           </li>
           <li>
-            <b>Paste the Worker's link</b> (shown at the top of the Worker, like <code>https://riftborn.yourname.workers.dev</code>):
+            <p><b>Paste the Worker's link</b> (shown at the top of the Worker, like <code>https://riftborn.yourname.workers.dev</code>):</p>
             <input type="url" inputMode="url" autoComplete="off" placeholder="https://riftborn.yourname.workers.dev" value={url} onChange={(e) => setUrl(e.target.value)} />
             <Button kind="primary" wide disabled={!/^https:\/\/\S+/.test(url.trim()) || !key || busy} onClick={connect}>{busy ? 'Connecting…' : 'Connect'}</Button>
           </li>
         </ol>
-        {me && <p className="small ok">✓ Bot: <b>{me.global_name || me.username}</b></p>}
+        {me && <p className="small ok"><Check size={14} strokeWidth={2.5} /> Bot: <b>{me.global_name || me.username}</b></p>}
         {guilds && guilds.length > 1 && (
           <div className="field">
             <span className="field-label">Which server?</span>
@@ -149,7 +150,7 @@ function Roles() {
   const [edit, setEdit] = useState<Role | 'new' | null>(null);
   if (!roles) return <p className="muted">Loading roles…</p>;
   return (
-    <Card title={`🎭 Roles (${roles.length - 1})`} right={<Button small kind="primary" onClick={() => setEdit('new')}>＋ New role</Button>}>
+    <Card icon={Tags} title={`Roles · ${roles.length - 1}`} right={<Button small kind="primary" icon={Plus} onClick={() => setEdit('new')}>New role</Button>}>
       <div className="role-list">
         {roles.filter((r) => r.id !== c.guildId).map((r) => {
           const ok = manageable(r, top, c.guildId);
@@ -158,12 +159,12 @@ function Roles() {
               <span className="dot" style={{ background: roleHex(r.color) }} />
               <span className="role-name" style={{ color: r.color ? roleHex(r.color) : undefined }}>{r.name}</span>
               <span className="muted small">{r.hoist ? 'shown separately' : ''}{r.mentionable ? `${r.hoist ? ' · ' : ''}@-able` : ''}</span>
-              <span className="chev">{ok ? '›' : '🔒'}</span>
+              <span className="chev">{ok ? <ChevronRight size={16} strokeWidth={2} /> : <Lock size={15} strokeWidth={2} />}</span>
             </button>
           );
         })}
       </div>
-      <p className="hint">🔒 = above your bot's role (or a bot's own role). Higher roles are listed first, like in Discord.</p>
+      <p className="hint">The lock means the role is above your bot's role (or is a bot's own role). Higher roles are listed first, like in Discord.</p>
       {edit && <RoleSheet role={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onDone={() => { setEdit(null); void load(); }} />}
     </Card>
   );
@@ -205,11 +206,11 @@ function RoleSheet({ role, onClose, onDone }: { role: Role | null; onClose: () =
         <div className="swatches">
           <button type="button" className={`swatch${color === 0 ? ' on' : ''}`} style={{ background: '#99aab5' }} onClick={() => setColor(0)} title="No colour" />
           {COLORS.map(([c2, n]) => <button type="button" key={c2} className={`swatch${color === c2 ? ' on' : ''}`} style={{ background: `#${c2.toString(16).padStart(6, '0')}` }} onClick={() => setColor(c2)} title={n} />)}
-          <label className="swatch custom" title="Any colour"><input type="color" value={color ? hex : '#8b5cf6'} onChange={(e) => setColor(parseInt(e.target.value.slice(1), 16))} />🎨</label>
+          <label className="swatch custom" title="Any colour"><input type="color" value={color ? hex : '#8b5cf6'} onChange={(e) => setColor(parseInt(e.target.value.slice(1), 16))} /><Palette size={16} strokeWidth={2} /></label>
         </div>
       </div>
-      <label className="check"><input type="checkbox" checked={hoist} onChange={(e) => setHoist(e.target.checked)} /> Show members separately in the member list</label>
-      <label className="check"><input type="checkbox" checked={mentionable} onChange={(e) => setMentionable(e.target.checked)} /> Anyone can @mention this role</label>
+      <Toggle checked={hoist} onChange={setHoist}>Show members separately in the member list</Toggle>
+      <Toggle checked={mentionable} onChange={setMentionable}>Anyone can @mention this role</Toggle>
       <p className="hint">Permissions and the role's position are best changed in Discord itself.</p>
     </Modal>
   );
@@ -230,10 +231,10 @@ function Members() {
     try { setList(await searchMembers(c, c.guildId, q.trim())); } catch (e) { fail(e); } finally { setBusy(false); }
   }
   return (
-    <Card title="👥 Give or take roles">
+    <Card icon={Users} title="Give or take roles">
       <form className="row" onSubmit={(e) => { e.preventDefault(); void search(); }}>
         <input type="text" autoCapitalize="off" placeholder="Name or username" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Button type="submit" kind="primary" disabled={busy || !q.trim()}>{busy ? '…' : 'Search'}</Button>
+        <Button type="submit" kind="primary" icon={Search} disabled={busy || !q.trim()}>{busy ? '…' : 'Search'}</Button>
       </form>
       {list && !list.length && <p className="muted small">Nobody found. Search by the start of their name or username.</p>}
       <div className="member-list">
@@ -241,7 +242,7 @@ function Members() {
           <button key={m.user.id} className="member-row" onClick={() => setOpen(m)}>
             <img src={avatarUrl(m.user)} alt="" />
             <div><b>{displayName(m)}</b><span className="muted small">@{m.user.username} · {m.roles.length} role{m.roles.length === 1 ? '' : 's'}</span></div>
-            <span className="chev">›</span>
+            <span className="chev"><ChevronRight size={16} strokeWidth={2} /></span>
           </button>
         ))}
       </div>
@@ -275,7 +276,7 @@ function MemberSheet({ member, roles, top, onClose, onChange }: { member: Member
           const on = member.roles.includes(r.id);
           return (
             <button key={r.id} className={`role-chip${on ? ' on' : ''}`} style={{ ['--rc' as string]: roleHex(r.color) }} disabled={busy === r.id} onClick={() => toggle(r)}>
-              {on ? '✓ ' : '＋ '}{r.name}
+              {on ? <Check size={14} strokeWidth={2.5} /> : <Plus size={14} strokeWidth={2.25} />}{r.name}
             </button>
           );
         })}
@@ -315,7 +316,7 @@ function RoleButtons() {
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
   return (
-    <Card title="🔘 Role buttons">
+    <Card icon={MousePointerClick} title="Role buttons">
       <p className="muted small">Posts a message with buttons. People tap one to get that role (tap again to remove). Your bot does it.</p>
       <details className="howto">
         <summary>One-time setup for buttons</summary>
@@ -331,7 +332,7 @@ function RoleButtons() {
       <div className="field">
         <span className="field-label">Roles ({picked.length}/25)</span>
         <div className="role-chips">
-          {list.map((r) => <button key={r.id} className={`role-chip${picked.some((p) => p.id === r.id) ? ' on' : ''}`} style={{ ['--rc' as string]: roleHex(r.color) }} onClick={() => toggle(r.id)}>{picked.some((p) => p.id === r.id) ? '✓ ' : '＋ '}{r.name}</button>)}
+          {list.map((r) => <button key={r.id} className={`role-chip${picked.some((p) => p.id === r.id) ? ' on' : ''}`} style={{ ['--rc' as string]: roleHex(r.color) }} onClick={() => toggle(r.id)}>{picked.some((p) => p.id === r.id) ? <Check size={14} strokeWidth={2.5} /> : <Plus size={14} strokeWidth={2.25} />}{r.name}</button>)}
         </div>
       </div>
       {picked.length > 0 && (
@@ -392,7 +393,7 @@ function Events() {
   }
   return (
     <>
-      <Card title="📅 New server event">
+      <Card icon={CalendarPlus} title="New server event">
         <p className="muted small">Shows in your server's Events list with an “Interested” button and a reminder when it starts.</p>
         <Label text="Event name *"><RichInput value={name} placeholder="Double XP weekend" onChange={setName} /></Label>
         <Label text="Description"><RichInput multiline rows={3} value={desc} placeholder="Hunt anything for double XP…" onChange={setDesc} /></Label>
@@ -407,7 +408,7 @@ function Events() {
         </Label>
         <Button kind="primary" wide disabled={busy || !name.trim() || !s || past} onClick={create}>{busy ? 'Creating…' : 'Create event'}</Button>
       </Card>
-      <Card title={`Upcoming (${list?.length ?? '…'})`}>
+      <Card icon={CalendarDays} title={`Upcoming · ${list?.length ?? '…'}`}>
         {list && !list.length && <p className="muted small">No events yet.</p>}
         {list?.map((ev) => (
           <div key={ev.id} className="event-row">
@@ -415,7 +416,7 @@ function Events() {
               <b>{ev.name}</b>
               <span className="muted small">{new Date(ev.scheduled_start_time).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{ev.user_count ? ` · ${ev.user_count} interested` : ''}</span>
             </div>
-            <Button small kind="danger" onClick={() => remove(ev)}>Delete</Button>
+            <Button small kind="danger" icon={Trash2} onClick={() => remove(ev)}>Delete</Button>
           </div>
         ))}
       </Card>

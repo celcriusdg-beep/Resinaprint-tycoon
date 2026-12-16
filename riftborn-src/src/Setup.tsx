@@ -4,7 +4,8 @@ import { EXTRA_EMOJIS, ICONS, POST_TYPES, autoFill, exportCode, importCode, slot
 import { md } from './Preview';
 import { CUSTOM_RE, emojiCode, emojiUrl, parseAll, parseEmoji, type CustomEmoji } from './emoji';
 import { uid, useStore } from './store';
-import { Button, Card, Label } from './ui';
+import { Button, Card, Label, Toggle } from './ui';
+import { CircleCheck, Gamepad2, Hash, KeyRound, LayoutTemplate, Plug, Smile, Trash2, X } from 'lucide-react';
 
 export function Setup() {
   const { settings } = useStore();
@@ -25,7 +26,7 @@ export function Setup() {
     try {
       const info = await webhookInfo(hook);
       update((s) => ({ ...s, channels: s.channels.map((x) => (x.id === c.id ? { ...x, guildId: info.guild_id, discordChannelId: info.channel_id, hookName: info.name } : x)) }));
-      if (!quiet) say(`#${c.name} works ✓ (webhook “${info.name}”)`);
+      if (!quiet) say(`#${c.name} works (webhook “${info.name}”)`);
     } catch (e) {
       say((e as Error).message, 'err');
     } finally {
@@ -76,16 +77,16 @@ export function Setup() {
 
   return (
     <div className="screen">
-      <Card title="🔗 Channels" right={<span className="muted small">{settings.channels.length}</span>}>
+      <Card icon={Hash} title="Channels" right={<span className="muted small">{settings.channels.length}</span>}>
         {settings.channels.map((c) => (
           <div key={c.id} className="channel">
             <div>
-              <b>#{c.name}</b>{c.forum && <span className="tag">forum</span>}
-              <span className="muted small">{c.hookName ? `✓ webhook “${c.hookName}”` : 'not tested yet'} · …{parseWebhook(c.url)?.token.slice(-6)}</span>
+              <b><Hash size={15} strokeWidth={2} />{c.name}</b>{c.forum && <span className="tag">forum</span>}
+              <span className="muted small">{c.hookName ? <><CircleCheck size={13} strokeWidth={2.25} className="ok" /> webhook “{c.hookName}”</> : 'not tested yet'} · …{parseWebhook(c.url)?.token.slice(-6)}</span>
             </div>
             <div className="row">
-              <Button small disabled={testing === c.id} onClick={() => test(c)}>{testing === c.id ? 'Testing…' : 'Test'}</Button>
-              <Button small kind="danger" onClick={() => removeChannel(c)}>Remove</Button>
+              <Button small icon={Plug} disabled={testing === c.id} onClick={() => test(c)}>{testing === c.id ? 'Testing…' : 'Test'}</Button>
+              <Button small kind="danger" icon={Trash2} onClick={() => removeChannel(c)}>Remove</Button>
             </div>
           </div>
         ))}
@@ -97,7 +98,7 @@ export function Setup() {
           <Label text="Webhook link" hint={urlOk ? undefined : <span className="err">That isn't a Discord webhook link. It looks like https://discord.com/api/webhooks/123…/abc…</span>}>
             <input type="url" inputMode="url" autoComplete="off" placeholder="https://discord.com/api/webhooks/…" value={url} onChange={(e) => setUrl(e.target.value)} />
           </Label>
-          <label className="check"><input type="checkbox" checked={forum} onChange={(e) => setForum(e.target.checked)} /> It's a forum channel (each post starts a thread)</label>
+          <Toggle checked={forum} onChange={setForum} hint="Each post starts a new thread.">Forum channel</Toggle>
           <Button kind="primary" wide disabled={!name.trim() || !parseWebhook(url)} onClick={add}>Add channel</Button>
         </div>
         <details className="howto">
@@ -113,10 +114,10 @@ export function Setup() {
       </Card>
 
       {settings.channels.length > 0 && (
-        <Card title="📌 Default channel per post type">
+        <Card icon={LayoutTemplate} title="Default channel per post type">
           <div className="defaults">
             {POST_TYPES.map((t) => (
-              <Label key={t.id} text={`${t.icon} ${t.name}`}>
+              <Label key={t.id} text={t.name}>
                 <select value={settings.defaults[t.id] ?? ''} onChange={(e) => update((s) => ({ ...s, defaults: { ...s.defaults, [t.id]: e.target.value || undefined } }))}>
                   <option value="">Last used</option>
                   {settings.channels.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}
@@ -129,7 +130,7 @@ export function Setup() {
 
       <EmojiSetup />
 
-      <Card title="🎮 Your game and bot">
+      <Card icon={Gamepad2} title="Your game and bot">
         <Label text="Game name">
           <input type="text" value={settings.gameName} onChange={(e) => update((s) => ({ ...s, gameName: e.target.value }))} />
         </Label>
@@ -153,7 +154,7 @@ export function Setup() {
         </Label>
       </Card>
 
-      <Card title="📱 Setup code">
+      <Card icon={KeyRound} title="Setup code">
         <p className="muted small">Move everything to another phone or computer: copy the code here, paste it there. It contains your webhook links — keep it private.</p>
         <Button wide disabled={!settings.channels.length} onClick={copyCode}>Copy my setup code</Button>
         {showCode && <textarea className="code" readOnly rows={4} value={exportCode(settings)} onFocus={(e) => e.target.select()} />}
@@ -219,15 +220,15 @@ function EmojiSetup() {
   const setIcon = (key: string, v: string) => update((s) => ({ ...s, icons: { ...(s.icons ?? {}), [key]: v || undefined } }));
 
   return (
-    <Card title="😀 Server emojis" right={<span className="muted small">{list.length}</span>}>
-      <p className="muted small">Use your own server emojis in posts: pick them with the 😀 button on any text box, and swap the app's emojis (🐉, ☠️, 🗺️…) for yours below.</p>
+    <Card icon={Smile} title="Server emojis" right={<span className="muted small">{list.length}</span>}>
+      <p className="muted small">Use your own server emojis in posts: pick them with the smiley button on any text box, and swap the app's emojis (🐉, ☠️…) for yours below.</p>
       {list.length > 0 && (
         <div className="emoji-grid">
           {list.map((e) => (
             <div key={e.id} className="emoji-pick">
               <img src={emojiUrl(e.id, e.animated, 96)} alt="" />
               <span>:{e.name}:</span>
-              <button className="rm" onClick={() => remove(e.id)} aria-label={`Remove :${e.name}:`}>✕</button>
+              <button className="rm" onClick={() => remove(e.id)} aria-label={`Remove :${e.name}:`}><X size={12} strokeWidth={2.5} /></button>
             </div>
           ))}
         </div>
@@ -271,7 +272,7 @@ function EmojiSetup() {
         <div className="star-row"><span className="small">Normal</span><span className="stars" dangerouslySetInnerHTML={{ __html: md(threatBar(6, false, settings)) }} /></div>
         <div className="star-row"><span className="small">Harder</span><span className="stars" dangerouslySetInnerHTML={{ __html: md(threatBar(6, true, settings)) }} /></div>
         <span className="hint">
-          {['star', 'starhard', 'starempty'].every((k) => icons[k]) ? '✓ All three stars are your own emojis.'
+          {['star', 'starhard', 'starempty'].every((k) => icons[k]) ? 'All three stars are your own emojis.'
             : `Still the app's own: ${['star', 'starhard', 'starempty'].filter((k) => !icons[k]).map((k) => ICONS.find((i) => i.key === k)!.pack).join(', ')}. Add emojis with those names (paste their codes above), or pick them under “Swap the app's emojis”.`}
 
         </span>
