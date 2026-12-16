@@ -152,7 +152,7 @@ Same style. A wrapped gift box, violet paper with a gold ribbon and bow.
 Same style. A rounded square button in violet with a bold white "play" triangle in the middle.
 ```
 
-## Extras (for weaknesses and fun)
+## Elements (the weakness picker on monster posts uses these)
 
 **`rb_fire`**
 ```
@@ -178,6 +178,8 @@ Same style. A chunky six-armed ice crystal snowflake, icy cyan and white.
 ```
 Same style. The dragon element: a dark red dragon eye with a black slit pupil, surrounded by a swirl of dark red energy.
 ```
+
+## Extra
 
 **`rb_logo`**
 ```

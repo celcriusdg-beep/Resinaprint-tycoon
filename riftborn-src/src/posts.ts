@@ -8,7 +8,7 @@ export type PostType = 'update' | 'patch' | 'peek' | 'announce' | 'event' | 'mon
 export interface FieldDef {
   key: string;
   label: string;
-  kind: 'text' | 'textarea' | 'lines' | 'datetime' | 'threat' | 'select' | 'toggle';
+  kind: 'text' | 'textarea' | 'lines' | 'datetime' | 'threat' | 'select' | 'toggle' | 'elements';
   placeholder?: string;
   /** For 'select': [value, label]. */
   options?: [string, string][];
@@ -85,7 +85,8 @@ export const POST_TYPES: PostTypeDef[] = [
       { key: 'threat', label: 'Threat level (0–10)', kind: 'threat' },
       { key: 'hard', label: '🟣 Harder monster — purple flame stars', kind: 'toggle' },
       { key: 'habitat', label: 'Habitat', kind: 'text', placeholder: 'Frost Rift' },
-      { key: 'weakness', label: 'Weakness', kind: 'text', placeholder: '🔥 Fire, ⚡ Thunder' },
+      { key: 'elements', label: 'Weak to', kind: 'elements', hint: 'Tap the elements it is weak to (in order, strongest first).' },
+      { key: 'weakness', label: 'Weak spots / other (optional)', kind: 'text', placeholder: 'Head, tail · Sleep' },
       { key: 'drops', label: 'Drops (optional)', kind: 'text', placeholder: 'Glacial Fang, Frozen Core' },
       { key: 'body', label: 'Lore / description', kind: 'textarea', placeholder: 'Ancient, patient, and very cold…' },
     ],
@@ -168,6 +169,11 @@ export const ICONS: { key: string; label: string; def: string; pack: string }[] 
   { key: 'starempty', label: 'Threat star (empty)', def: '☆', pack: 'rb_star_empty' },
   { key: 'habitat', label: 'Monster: Habitat', def: '🗺️', pack: 'rb_habitat' },
   { key: 'weakness', label: 'Monster: Weakness', def: '🎯', pack: 'rb_weakness' },
+  { key: 'fire', label: 'Element: Fire', def: '🔥', pack: 'rb_fire' },
+  { key: 'water', label: 'Element: Water', def: '💧', pack: 'rb_water' },
+  { key: 'thunder', label: 'Element: Thunder', def: '⚡', pack: 'rb_thunder' },
+  { key: 'ice', label: 'Element: Ice', def: '❄️', pack: 'rb_ice' },
+  { key: 'dragon', label: 'Element: Dragon', def: '🐲', pack: 'rb_dragon' },
   { key: 'drops', label: 'Monster: Drops', def: '💎', pack: 'rb_drops' },
   { key: 'starts', label: 'Event: Starts', def: '🕒', pack: 'rb_starts' },
   { key: 'ends', label: 'Event: Ends', def: '🏁', pack: 'rb_ends' },
@@ -183,6 +189,11 @@ const norm = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^
 const ALIASES: Record<string, string[]> = {
   star: ['star', 'yellowstar', 'goldstar', 'starfull', 'fullstar', 'threatstar', 'starfilled', 'filledstar', 'staryellow'],
   starhard: ['starhard', 'hardstar', 'purplestar', 'starpurple', 'flamestar', 'starflame', 'purpleflame', 'purpleflamestar', 'firestar', 'starfire', 'hard'],
+  fire: ['fire', 'flame', 'fireelement'],
+  water: ['water', 'waterelement', 'droplet'],
+  thunder: ['thunder', 'lightning', 'electric', 'thunderelement', 'bolt'],
+  ice: ['ice', 'frost', 'snow', 'iceelement', 'snowflake'],
+  dragon: ['dragon', 'dragonelement'],
   starempty: ['starempty', 'emptystar', 'staroutline', 'outlinestar', 'greystar', 'graystar', 'starblank', 'blankstar', 'empty'],
   monster: ['monster', 'newmonster'],
   added: ['new', 'added', 'sparkle'],
@@ -194,7 +205,22 @@ for (const i of ICONS) SLOT_BY_NAME[norm(i.pack)] = i.key;
 for (const [slot, names] of Object.entries(ALIASES)) for (const n of names) SLOT_BY_NAME[n] = slot;
 
 /** Extra emojis worth making (not tied to a spot): element icons for monster weaknesses, and the logo. */
-export const EXTRA_EMOJIS = ['rb_fire', 'rb_water', 'rb_thunder', 'rb_ice', 'rb_dragon', 'rb_logo'];
+export const EXTRA_EMOJIS = ['rb_logo'];
+
+/** Elements for the weakness picker (each uses its emoji spot, so your rb_fire… emojis show). */
+export const ELEMENTS: { id: string; name: string }[] = [
+  { id: 'fire', name: 'Fire' },
+  { id: 'water', name: 'Water' },
+  { id: 'thunder', name: 'Thunder' },
+  { id: 'ice', name: 'Ice' },
+  { id: 'dragon', name: 'Dragon' },
+];
+const ELEMENT_NAME = Object.fromEntries(ELEMENTS.map((e) => [e.id, e.name]));
+
+/** "fire,ice" → ['fire', 'ice'] (unknown ones dropped, no repeats). */
+export function pickedElements(raw: string | undefined): string[] {
+  return [...new Set((raw ?? '').split(',').map((x) => x.trim()).filter((x) => ELEMENT_NAME[x]))];
+}
 
 /** Which spot an emoji with this name fills (rb_star → threat star …), if any. */
 export function slotFor(name: string): string | undefined {
@@ -328,7 +354,10 @@ function parts(d: Draft, s?: Settings): Parts {
     case 'monster':
       fields.push({ name: `${i('threat')} Threat${v('hard') ? ' — Hard' : ''}`, value: threatBar(threatLevel(v('threat')), !!v('hard'), s) });
       if (v('habitat')) fields.push({ name: `${i('habitat')} Habitat`, value: v('habitat'), inline: true });
-      if (v('weakness')) fields.push({ name: `${i('weakness')} Weakness`, value: v('weakness'), inline: true });
+      {
+        const weak = [pickedElements(v('elements')).map((e) => `${i(e)} ${ELEMENT_NAME[e]}`).join('  '), v('weakness')].filter(Boolean).join('\n');
+        if (weak) fields.push({ name: `${i('weakness')} Weakness`, value: weak, inline: true });
+      }
       if (v('drops')) fields.push({ name: `${i('drops')} Drops`, value: v('drops'), inline: true });
       return { title: `${i('monster')} New monster: ${v('name')}${v('epithet') ? ` — ${v('epithet')}` : ''}`, description: v('body'), fields };
     case 'poll':

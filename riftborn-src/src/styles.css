@@ -238,3 +238,10 @@ details.card.more { display: block; }
 .star-row { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 8px; }
 .star-row .stars { font-size: 16px; overflow-wrap: anywhere; }
 .star-row .stars .cemoji { width: 20px; height: 20px; }
+
+.elements { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.element { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; min-width: 0; opacity: 0.55; }
+.element span { font-size: 11px; font-weight: 600; }
+.element.on { opacity: 1; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg)); }
+.element i { position: absolute; top: 3px; right: 5px; font-style: normal; font-size: 10px; font-weight: 700; color: var(--accent2); }
+.stars { overflow-wrap: anywhere; }

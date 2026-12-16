@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emojiCode, emojiUrl, parseAll, parseEmoji, stripCustom } from '../src/emoji';
 import { checkMessage } from '../src/discord';
 import { md } from '../src/Preview';
-import { DEFAULT_SETTINGS, buildPost, icon, importCode, exportCode, newDraft, plainTitle, threatBar, threatLevel, slotFor, autoFill, ICONS, type Draft, type Settings } from '../src/posts';
+import { DEFAULT_SETTINGS, buildPost, icon, importCode, exportCode, newDraft, plainTitle, threatBar, threatLevel, slotFor, autoFill, pickedElements, ICONS, type Draft, type Settings } from '../src/posts';
 
 const XEN = '<:xenako:112233445566778899>';
 const SKULL = '<a:skull:223344556677889900>';
@@ -126,7 +126,8 @@ describe('adding a whole set at once', () => {
     expect(slotFor('rb_star')).toBe('star');
     expect(slotFor('RB_Star_Hard')).toBe('starhard');
     expect(slotFor('rb_monster')).toBe('monster');
-    expect(slotFor('rb_fire')).toBeUndefined();
+    expect(slotFor('rb_fire')).toBe('fire');
+    expect(slotFor('rb_logo')).toBeUndefined();
     // Every spot has a unique suggested name.
     expect(new Set(ICONS.map((i) => i.pack)).size).toBe(ICONS.length);
   });
@@ -157,5 +158,26 @@ describe('filling the star spots', () => {
     expect(r.settings.icons.starempty).toBe('<:mine:400000000000000004>');
     expect(autoFill(s, true).settings.icons.starempty).toBe('<:rb_star_empty:400000000000000003>');
     expect(threatBar(2, false, r.settings)).toBe('<:rb_star:400000000000000001><:rb_star:400000000000000001>' + '<:mine:400000000000000004>'.repeat(8) + ' 2/10');
+  });
+});
+
+describe('weakness picker', () => {
+  const base = (values: Record<string, string>): Draft => ({ ...newDraft('monster', DEFAULT_SETTINGS), channelId: 'a', values: { name: 'Xenako', ...values } });
+  const weakField = (d: Draft, s: Settings = { ...DEFAULT_SETTINGS, channels: settings.channels }) => buildPost(d, s, []).payload.embeds![0].fields!.find((f) => f.name.includes('Weakness'));
+
+  it('lists the picked elements in the order you tapped them', () => {
+    expect(pickedElements('ice,fire,ice,nope')).toEqual(['ice', 'fire']);
+    expect(weakField(base({ elements: 'ice,fire' }))!.value).toBe('❄️ Ice  🔥 Fire');
+    expect(weakField(base({ elements: 'dragon', weakness: 'Head, tail' }))!.value).toBe('🐲 Dragon\nHead, tail');
+    expect(weakField(base({}))).toBeUndefined();
+  });
+
+  it('uses your own element emojis', () => {
+    const s: Settings = { ...DEFAULT_SETTINGS, channels: settings.channels, icons: { fire: '<:rb_fire:500000000000000001>', weakness: '<:rb_weakness:500000000000000002>' } };
+    const f = weakField(base({ elements: 'fire,thunder' }), s)!;
+    expect(f.name).toBe('Weakness');
+    expect(f.value).toBe('<:rb_weakness:500000000000000002> <:rb_fire:500000000000000001> Fire  ⚡ Thunder');
+    expect(slotFor('rb_fire')).toBe('fire');
+    expect(slotFor('rb_lightning')).toBe('thunder');
   });
 });

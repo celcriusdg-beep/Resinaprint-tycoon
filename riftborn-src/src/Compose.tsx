@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { checkMessage, messageLink, parseWebhook, send, webhookInfo } from './discord';
 import { shrink, thumbnail } from './images';
-import { COLORS, POST_TYPES, TYPE_BY_ID, buildPost, missing, newDraft, plainTitle, threatBar, threatLevel, type FieldDef, type PostType } from './posts';
+import { COLORS, POST_TYPES, TYPE_BY_ID, buildPost, missing, newDraft, plainTitle, threatBar, threatLevel, ELEMENTS, icon, pickedElements, type FieldDef, type PostType } from './posts';
 import { md } from './Preview';
+import { EmojiView } from './Setup';
 import { DiscordPreview } from './Preview';
 import { uid, useStore, type DraftPhoto } from './store';
 import { Button, Card, Label, Modal, Seg } from './ui';
@@ -254,6 +255,8 @@ function FieldInput({ def, value, onChange }: { def: FieldDef; value: string; on
           </select>
         </Label>
       );
+    case 'elements':
+      return <ElementPicker label={label} hint={def.hint} value={value} onChange={onChange} />;
     case 'toggle':
       return <label className="check"><input type="checkbox" checked={value === '1'} onChange={(e) => onChange(e.target.checked ? '1' : '')} /> {def.label}</label>;
     default:
@@ -274,5 +277,30 @@ function ThreatInput({ label, value, onChange }: { label: React.ReactNode; value
     <Label text={label} hint={<span className="stars" dangerouslySetInnerHTML={{ __html: md(threatBar(n, hard, settings)) }} />}>
       <input type="range" min={0} max={10} step={1} value={n} onChange={(e) => onChange(e.target.value)} />
     </Label>
+  );
+}
+
+/** Tap elements on/off; the order you tap is the order they're listed. Uses your own element emojis if set. */
+function ElementPicker({ label, hint, value, onChange }: { label: React.ReactNode; hint?: string; value: string; onChange: (v: string) => void }) {
+  const settings = useStore((s) => s.settings);
+  const picked = pickedElements(value);
+  const toggle = (id: string) => onChange((picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]).join(','));
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <div className="elements">
+        {ELEMENTS.map((e) => {
+          const n = picked.indexOf(e.id);
+          return (
+            <button type="button" key={e.id} className={`element${n >= 0 ? ' on' : ''}`} onClick={() => toggle(e.id)} aria-pressed={n >= 0}>
+              <EmojiView value={icon(settings, e.id)} />
+              <span>{e.name}</span>
+              {n >= 0 && picked.length > 1 && <i>{n + 1}</i>}
+            </button>
+          );
+        })}
+      </div>
+      {hint && <span className="hint">{hint}</span>}
+    </div>
   );
 }

@@ -172,7 +172,7 @@ await wait(200);
 await page.fill('input[placeholder="Glaciarch"]', 'Glaciarch');
 await page.fill('input[placeholder="The Frozen Tyrant"]', 'The Frozen Tyrant');
 await page.fill('input[placeholder="Frost Rift"]', 'Frost Rift');
-await page.fill('input[placeholder^="🔥"]', '🔥 Fire, ⚡ Thunder');
+await page.evaluate(() => ['Fire', 'Thunder'].forEach((n) => [...document.querySelectorAll('.element')].find((x) => x.textContent.includes(n)).click()));
 await click('Preview');
 await wait(400);
 await shot('07-monster-preview');
@@ -285,7 +285,7 @@ await click('Setup', '.tabs button');
 await wait(300);
 await page.fill('[placeholder="<:xenako:123456789012345678>"]', '<:rb_star:300000000000000001> <a:rb_star_hard:300000000000000002> <:rb_star_empty:300000000000000003>\n<:rb_fire:300000000000000005>');
 await wait(200);
-check('bulk paste recognised', await page.evaluate(() => document.querySelector('.ok')?.textContent.includes('Found 4 emojis — 3 go straight')));
+check('bulk paste recognised', await page.evaluate(() => document.querySelector('.ok')?.textContent.includes('Found 4 emojis — 4 go straight')));
 await click('Add 4 emojis');
 await wait(300);
 check('stars filled into their spots', await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('riftborn-settings')); return st.icons.star === '<:rb_star:300000000000000001>' && st.icons.starhard === '<a:rb_star_hard:300000000000000002>' && st.icons.starempty === '<:rb_star_empty:300000000000000003>'; }));
@@ -315,6 +315,23 @@ check('star spots filled again on open (setup shows all three)', await page.eval
 check('version shown', await page.evaluate(() => /Version \d{4}-\d\d-\d\d/.test(document.body.textContent)));
 await page.evaluate(() => document.querySelector('.star-status').scrollIntoView());
 await shot('14-star-status');
+
+// Weakness picker
+await click('Post', '.tabs button');
+await page.evaluate(() => [...document.querySelectorAll('.type')].find((b) => b.textContent.includes('monster'))?.click());
+await wait(200);
+await page.fill('input[placeholder="Glaciarch"]', 'Xenako');
+await page.evaluate(() => { const b = (n) => [...document.querySelectorAll('.element')].find((x) => x.textContent.includes(n)); b('Ice').click(); });
+await page.evaluate(() => { const b = (n) => [...document.querySelectorAll('.element')].find((x) => x.textContent.includes(n)); b('Fire').click(); });
+await wait(200);
+check('elements picked in order', await page.evaluate(() => document.querySelectorAll('.element.on').length === 2 && [...document.querySelectorAll('.element.on')].find((x) => x.textContent.includes('Ice')).textContent.includes('1')));
+await page.evaluate(() => document.querySelector('.elements').scrollIntoView({ block: 'center' }));
+await shot('15-weakness');
+const before5 = posts.length;
+await page.click('.send-bar .btn.primary');
+await wait(1200);
+const wf = posts[before5]?.payload?.embeds?.[0]?.fields?.find((f) => f.name.includes('Weakness'));
+check('weakness sent with element emojis (your rb_fire, default ice)', !!wf && wf.value === '❄️ Ice  <:rb_fire:300000000000000005> Fire', JSON.stringify(wf));
 
 check('no console errors', errors.length === 0, errors.join(' | '));
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
